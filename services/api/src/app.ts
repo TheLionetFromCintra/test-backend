@@ -16,8 +16,7 @@ import { startSwipeProjection, stopSwipeProjection } from './swipe-projection.js
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('api') });
 
-  // Счётчики в Redis, а не в памяти: иначе каждый инстанс считает свой лимит,
-  // и при трёх инстансах реальный порог втрое выше заявленного.
+  // Счётчики в Redis: в памяти каждый инстанс считал бы свой лимит.
   await app.register(rateLimit, {
     global: true,
     max: env.rateLimitMax,

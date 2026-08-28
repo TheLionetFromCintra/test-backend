@@ -7,7 +7,7 @@ import { findUserById } from './auth.repository.js';
 import { credentialsSchema } from './auth.schemas.js';
 import { register, toPublicUser, verifyCredentials } from './auth.service.js';
 
-// Перебор пароля должен упираться в лимит задолго до того, как станет осмысленным.
+// Защита от перебора пароля.
 const AUTH_RATE_LIMIT = { max: env.authRateLimitMax, timeWindow: env.authRateLimitWindow };
 
 export const authRoutes = async (app: FastifyInstance): Promise<void> => {
