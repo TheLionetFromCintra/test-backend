@@ -1,0 +1,1401 @@
+{
+  "info": {
+    "_postman_id": "a1f0c2d4-8b3e-4c7a-9f21-5d6e7a8b9c01",
+    "name": "Tinder Backend",
+    "description": "Учебный бэкенд Tinder. Токен из /auth/register и /auth/login сохраняется в переменную окружения accessToken автоматически.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Проверка живости сервиса. Ходит в Postgres через SELECT 1, поэтому при упавшей базе вернёт 500."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Создаёт пользователя. Pre-request скрипт подставляет уникальный email, чтобы повторный запуск не упирался в 409."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Уникальный email на каждый запуск, иначе второй вызов вернёт 409 EMAIL_TAKEN.",
+                  "const email = `user_${Date.now()}@mail.ru`;",
+                  "pm.environment.set('email', email);",
+                  "pm.environment.set('password', 'superpass123');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('вернулся токен', () => pm.expect(body.accessToken).to.be.a('string'));",
+                  "pm.test('пароль не утёк в ответе', () => pm.expect(pm.response.text()).to.not.include('argon2'));",
+                  "",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('userId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register (duplicate email)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Повторная регистрация того же email — ожидаем 409. Уникальность обеспечена индексом по lower(email), поэтому регистр букв роли не играет."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('код ошибки EMAIL_TAKEN', () => pm.expect(pm.response.json().error.code).to.eql('EMAIL_TAKEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register (validation error)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Невалидный email и слишком короткий пароль — zod отдаёт 400 с деталями по каждому полю."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Логин последним зарегистрированным пользователем. Свежий токен перезаписывает accessToken в окружении."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('вернулся токен', () => pm.expect(body.accessToken).to.be.a('string'));",
+                  "",
+                  "pm.environment.set('accessToken', body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (wrong password)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"wrongpassword123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Неверный пароль. Ответ намеренно не отличается от «пользователь не найден» — чтобы нельзя было выяснить, какие email зарегистрированы."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('код INVALID_CREDENTIALS', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_CREDENTIALS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Защищённый эндпойнт. Токен подставляется из {{accessToken}} автоматически — авторизация унаследована от коллекции."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('вернулся текущий пользователь', () => {",
+                  "  pm.expect(pm.response.json().user.id).to.eql(pm.environment.get('userId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me (no token)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Без заголовка Authorization — ожидаем 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('код UNAUTHORIZED', () => pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "item": [
+        {
+          "name": "Get my profile (not filled yet)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Сразу после регистрации профиля ещё нет — ожидаем 404. Запускать до Update my profile."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('код PROFILE_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('PROFILE_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Вася\",\n  \"birthDate\": \"1995-06-15\",\n  \"gender\": \"male\",\n  \"interestedIn\": \"female\",\n  \"bio\": \"Люблю Postgres и долгие транзакции\",\n  \"latitude\": 55.75,\n  \"longitude\": 37.61,\n  \"minAge\": 25,\n  \"maxAge\": 40,\n  \"searchRadiusKm\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "PUT — идемпотентный upsert: первый вызов создаёт профиль, повторные обновляют ту же строку. Дублей не появляется."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const profile = pm.response.json().profile;",
+                  "pm.test('возраст посчитан сервером', () => pm.expect(profile.age).to.be.a('number'));",
+                  "pm.test('профиль принадлежит текущему юзеру', () => {",
+                  "  pm.expect(profile.userId).to.eql(pm.environment.get('userId'));",
+                  "});",
+                  "pm.test('предпочтения сохранены', () => {",
+                  "  pm.expect(profile.minAge).to.eql(25);",
+                  "  pm.expect(profile.searchRadiusKm).to.eql(50);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update my profile (under 18)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Малой\",\n  \"birthDate\": \"2011-06-15\",\n  \"gender\": \"male\",\n  \"interestedIn\": \"female\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Возраст меньше 18 — 400. Проверка живёт в zod, а не в CHECK-констрейнте, потому что constraint с current_date в Postgres запрещён (функция не immutable)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ошибка по полю birthDate', () => {",
+                  "  const issue = pm.response.json().error.details[0];",
+                  "  pm.expect(issue.path).to.include('birthDate');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update my profile (latitude without longitude)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Вася\",\n  \"birthDate\": \"1995-06-15\",\n  \"gender\": \"male\",\n  \"interestedIn\": \"female\",\n  \"latitude\": 55.75\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Координата без пары — 400. Половина координаты бесполезна для поиска по расстоянию."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get my profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Свой профиль — отдаётся целиком, включая дату рождения, предпочтения и координаты."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const profile = pm.response.json().profile;",
+                  "pm.test('в своём профиле есть birthDate', () => pm.expect(profile.birthDate).to.be.a('string'));",
+                  "pm.test('в своём профиле есть interestedIn', () => pm.expect(profile.interestedIn).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get public profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "{{userId}}"
+              ]
+            },
+            "description": "Чужой профиль. Возраст виден, а точная дата рождения, координаты и предпочтения — нет: наружу отдаётся только публичная проекция."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const profile = pm.response.json().profile;",
+                  "pm.test('возраст виден', () => pm.expect(profile.age).to.be.a('number'));",
+                  "pm.test('дата рождения не утекает', () => pm.expect(profile.birthDate).to.be.undefined);",
+                  "pm.test('координаты не утекают', () => {",
+                  "  pm.expect(profile.latitude).to.be.undefined;",
+                  "  pm.expect(profile.longitude).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get public profile (not found)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "description": "Валидный uuid, которого нет в базе — 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('код PROFILE_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('PROFILE_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get public profile (invalid uuid)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/not-a-uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "not-a-uuid"
+              ]
+            },
+            "description": "Кривой uuid отсекается валидацией до запроса в базу — 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Deck",
+      "item": [
+        {
+          "name": "Get deck (first call, refills from Postgres)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deck?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deck"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Кеш пуст, поэтому сервис собирает колоду тяжёлым запросом в Postgres, кладёт ~200 карточек в Redis и отдаёт первые 10. Поле refilled=true показывает, что была пересборка."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const deck = pm.response.json();",
+                  "pm.test('была пересборка из Postgres', () => pm.expect(deck.refilled).to.be.true);",
+                  "pm.test('карточки пришли', () => pm.expect(deck.cards).to.be.an('array').that.is.not.empty);",
+                  "pm.test('в кеше остался запас', () => pm.expect(deck.remaining).to.be.above(0));",
+                  "pm.test('никто не дальше радиуса поиска', () => {",
+                  "  deck.cards.forEach((card) => {",
+                  "    if (card.distanceKm !== null) pm.expect(card.distanceKm).to.be.at.most(50);",
+                  "  });",
+                  "});",
+                  "pm.test('в колоде нет меня самого', () => {",
+                  "  pm.expect(deck.cards.map((c) => c.userId)).to.not.include(pm.environment.get('userId'));",
+                  "});",
+                  "pm.test('пол кандидатов совпадает с предпочтением', () => {",
+                  "  deck.cards.forEach((card) => pm.expect(card.gender).to.eql('female'));",
+                  "});",
+                  "",
+                  "pm.environment.set('deckFirstBatchIds', JSON.stringify(deck.cards.map((c) => c.userId)));",
+                  "pm.environment.set('deckRemaining', deck.remaining);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get deck (second call, served from Redis)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deck?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deck"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Запас в кеше есть, поэтому Postgres не участвует: карточки берутся из Redis через LPOP. refilled=false, а remaining уменьшается на выданные карточки."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const deck = pm.response.json();",
+                  "pm.test('пересборки не было — отдали из Redis', () => pm.expect(deck.refilled).to.be.false);",
+                  "",
+                  "const firstBatch = JSON.parse(pm.environment.get('deckFirstBatchIds') || '[]');",
+                  "pm.test('вторая пачка не повторяет первую', () => {",
+                  "  const overlap = deck.cards.filter((card) => firstBatch.includes(card.userId));",
+                  "  pm.expect(overlap).to.be.empty;",
+                  "});",
+                  "pm.test('запас в кеше уменьшился', () => {",
+                  "  pm.expect(deck.remaining).to.be.below(Number(pm.environment.get('deckRemaining')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get deck (limit too big)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deck?limit=500",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deck"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "500"
+                }
+              ]
+            },
+            "description": "limit ограничен сверху, чтобы клиент не мог заказать колоду произвольного размера — 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Deck invalidation",
+      "item": [
+        {
+          "name": "Change preferences",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Вася\",\n  \"birthDate\": \"1995-06-15\",\n  \"gender\": \"male\",\n  \"interestedIn\": \"everyone\",\n  \"latitude\": 55.75,\n  \"longitude\": 37.61,\n  \"minAge\": 25,\n  \"maxAge\": 40,\n  \"searchRadiusKm\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Меняем interestedIn на everyone. Колода, собранная по старым предпочтениям, должна быть выброшена из Redis."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deck after preference change",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deck?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deck"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Кеш был очищен при смене предпочтений, поэтому колода собирается заново — refilled снова true."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('колода пересобрана после смены предпочтений', () => {",
+                  "  pm.expect(pm.response.json().refilled).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Swipes",
+      "item": [
+        {
+          "name": "Register second user (Bob)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{bobEmail}}\",\n  \"password\": \"superpass123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Второй пользователь, чтобы было с кем образовать матч. Его токен и id сохраняются отдельно от основного."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('bobEmail', `bob_${Date.now()}@mail.ru`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('bobToken', body.accessToken);",
+                  "pm.environment.set('bobId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fill Bob's profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bobToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Bob\",\n  \"birthDate\": \"1994-03-10\",\n  \"gender\": \"female\",\n  \"interestedIn\": \"everyone\",\n  \"latitude\": 55.75,\n  \"longitude\": 37.61\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "me"
+              ]
+            },
+            "description": "Свайпать можно только пользователя с заполненным профилем."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe: like Bob (no match yet)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"{{bobId}}\",\n  \"decision\": \"like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "Односторонний лайк: строка в swipes создана, решение второй стороны пока NULL — матча нет."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('матча пока нет', () => pm.expect(pm.response.json().matched).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe: Bob likes back (match!)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bobToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"{{userId}}\",\n  \"decision\": \"like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "Встречный лайк обновляет ТУ ЖЕ строку. Postgres держит на ней блокировку, поэтому встречные свайпы сериализуются и матч не теряется."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('совпадение найдено', () => pm.expect(body.matched).to.be.true);",
+                  "pm.test('есть время матча', () => pm.expect(body.matchedAt).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe: repeat like is idempotent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"{{bobId}}\",\n  \"decision\": \"like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "Повторный свайп по той же паре не создаёт дубль и не сбрасывает время матча — COALESCE сохраняет первоначальный matched_at."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('матч остался матчем', () => pm.expect(pm.response.json().matched).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe on yourself",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"{{userId}}\",\n  \"decision\": \"like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "Свайп самого себя запрещён — иначе CHECK (user_a < user_b) был бы нарушен, да и смысла нет."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код SELF_SWIPE', () => pm.expect(pm.response.json().error.code).to.eql('SELF_SWIPE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe on missing profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"00000000-0000-0000-0000-000000000000\",\n  \"decision\": \"like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "Несуществующий пользователь — 404 вместо ошибки внешнего ключа."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('код PROFILE_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('PROFILE_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swipe: invalid decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetUserId\": \"{{bobId}}\",\n  \"decision\": \"maybe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swipes"
+              ]
+            },
+            "description": "decision — строгий enum like|pass."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get matches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/matches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "matches"
+              ]
+            },
+            "description": "Список взаимных совпадений, свежие сверху."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const matches = pm.response.json().matches;",
+                  "pm.test('Bob в списке матчей', () => {",
+                  "  pm.expect(matches.map((m) => m.userId)).to.include(pm.environment.get('bobId'));",
+                  "});",
+                  "pm.test('у матча есть время', () => pm.expect(matches[0].matchedAt).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deck excludes swiped profiles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deck?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deck"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Колода пересобирается после смены профиля и уже не содержит того, кого мы свайпнули."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('свайпнутый Bob не вернулся в колоду', () => {",
+                  "  pm.expect(pm.response.json().cards.map((c) => c.userId)).to.not.include(pm.environment.get('bobId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Get notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            },
+            "description": "Уведомления пишет отдельный процесс — notification-worker, читающий топик match-created из Kafka. Поэтому после матча запись появляется не мгновенно, а когда воркер обработает событие (обычно доли секунды). Если воркер не запущен, список будет пустым, а событие дождётся его в Kafka."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('список уведомлений пришёл', () => {",
+                  "  pm.expect(pm.response.json().notifications).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
