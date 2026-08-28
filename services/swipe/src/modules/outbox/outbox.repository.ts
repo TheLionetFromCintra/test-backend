@@ -51,3 +51,24 @@ export const markFailed = async (
     [ids, error.slice(0, 500)],
   );
 };
+
+// Удаляем пачками: один DELETE на миллион строк держит долгую блокировку и раздувает WAL.
+export const deletePublishedBatch = async (
+  client: pg.PoolClient,
+  olderThanDays: number,
+  limit: number,
+): Promise<number> => {
+  const result = await client.query(
+    `DELETE FROM outbox
+     WHERE id IN (
+       SELECT id FROM outbox
+       WHERE published_at < now() - make_interval(days => $1)
+       ORDER BY id
+       LIMIT $2
+       FOR UPDATE SKIP LOCKED
+     )`,
+    [olderThanDays, limit],
+  );
+
+  return result.rowCount ?? 0;
+};

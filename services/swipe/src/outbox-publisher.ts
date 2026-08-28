@@ -1,9 +1,11 @@
 import { createLogger } from '@tinder/shared';
 import { onShutdown } from '@tinder/shared';
 
+import { env } from './config/env.js';
 import { closeDb, withTransaction } from './db.js';
 import { publishBatch, startProducer, stopProducer } from './kafka-producer.js';
 import {
+  deletePublishedBatch,
   lockUnpublishedBatch,
   markFailed,
   markPublished,
@@ -11,10 +13,12 @@ import {
 
 const BATCH_SIZE = 100;
 const IDLE_DELAY_MS = 500;
+const CLEANUP_BATCH_SIZE = 1000;
 
 const log = createLogger('outbox-publisher');
 
 let running = true;
+let cleanupTimer: NodeJS.Timeout | null = null;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,9 +52,46 @@ const publishOnce = async (): Promise<number> =>
     return rows.length;
   });
 
+const cleanupOnce = async (): Promise<number> => {
+  let total = 0;
+
+  for (;;) {
+    const deleted = await withTransaction((client) =>
+      deletePublishedBatch(client, env.outboxRetentionDays, CLEANUP_BATCH_SIZE),
+    );
+
+    total += deleted;
+
+    if (deleted < CLEANUP_BATCH_SIZE || !running) {
+      break;
+    }
+  }
+
+  if (total > 0) {
+    log.info({ total, olderThanDays: env.outboxRetentionDays }, 'published events cleaned up');
+  }
+
+  return total;
+};
+
+const startCleanup = (): NodeJS.Timeout => {
+  const timer = setInterval(() => {
+    cleanupOnce().catch((error: unknown) => {
+      log.error(error, 'cleanup failed');
+    });
+  }, env.outboxCleanupIntervalMs);
+
+  timer.unref();
+
+  return timer;
+};
+
 const run = async (): Promise<void> => {
   await startProducer();
-  log.info({ batchSize: BATCH_SIZE }, 'publisher started');
+  cleanupTimer = startCleanup();
+  await cleanupOnce();
+
+  log.info({ batchSize: BATCH_SIZE, retentionDays: env.outboxRetentionDays }, 'publisher started');
 
   while (running) {
     try {
@@ -68,6 +109,10 @@ const run = async (): Promise<void> => {
 
 onShutdown(log, () => {
   running = false;
+
+  if (cleanupTimer) {
+    clearInterval(cleanupTimer);
+  }
 
   return Promise.all([stopProducer(), closeDb()]);
 });
