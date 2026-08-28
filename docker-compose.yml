@@ -57,6 +57,37 @@ services:
       timeout: 3s
       retries: 10
 
+  minio:
+    image: minio/minio:latest
+    container_name: tinder-minio
+    restart: unless-stopped
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: tinder-minio-init
+    entrypoint: >
+      sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin &&
+      mc mb --ignore-existing local/profile-photos
+      "
+    depends_on:
+      minio: { condition: service_healthy }
+    restart: 'no'
+
   kafka:
     image: apache/kafka:3.9.0
     container_name: tinder-kafka
@@ -134,6 +165,10 @@ services:
       API_DATABASE_URL: postgres://tinder:tinder@postgres:5432/tinder
       REDIS_URL: redis://redis:6379
       KAFKA_BROKERS: kafka:9094
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
       JWT_SECRET: ${JWT_SECRET}
     ports:
       - '3000:3000'
@@ -153,6 +188,7 @@ services:
       redis: { condition: service_healthy }
       api-migrate: { condition: service_completed_successfully }
       kafka-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
 
   swipe:
     build: .
@@ -215,5 +251,6 @@ services:
       kafka-init: { condition: service_completed_successfully }
 
 volumes:
+  miniodata:
   pgdata:
   swipe-pgdata:

@@ -1,4 +1,5 @@
 import fastifyJwt from '@fastify/jwt';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { HttpError, loggerOptions, rateLimitError, rateLimitKey } from '@tinder/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -9,6 +10,7 @@ import { closeDb, query } from './db.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { deckRoutes } from './modules/deck/deck.routes.js';
 import { notificationRoutes } from './modules/notification/notification.routes.js';
+import { photoRoutes } from './modules/photo/photo.routes.js';
 import { profileRoutes } from './modules/profile/profile.routes.js';
 import { closeRedis, redis } from './redis.js';
 import { startSwipeProjection, stopSwipeProjection } from './swipe-projection.js';
@@ -33,6 +35,8 @@ export const buildApp = async ({
     keyGenerator: rateLimitKey,
     errorResponseBuilder: rateLimitError,
   });
+
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   await app.register(fastifyJwt, {
     secret: env.jwtSecret,
@@ -85,6 +89,7 @@ export const buildApp = async ({
 
   await app.register(authRoutes);
   await app.register(profileRoutes);
+  await app.register(photoRoutes);
   await app.register(deckRoutes);
   await app.register(notificationRoutes);
 

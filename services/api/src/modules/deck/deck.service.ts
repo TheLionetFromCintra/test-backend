@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { createLogger, notFound } from '@tinder/shared';
 
+import { signedUrl } from '../../storage.js';
+import { findCoverPhotos } from '../photo/photo.repository.js';
 import { findProfileByUserId, type ProfileRow } from '../profile/profile.repository.js';
 import { calculateAge } from '../profile/profile.schemas.js';
 import {
@@ -29,6 +31,7 @@ export interface DeckCard {
   gender: ProfileRow['gender'];
   bio: string | null;
   distanceKm: number | null;
+  photoUrl: string | null;
 }
 
 export interface Deck {
@@ -58,14 +61,29 @@ const buildBatch = async (
     limit: REFILL_BATCH,
   });
 
-  const cards = rows.map((row) => ({
-    userId: row.user_id,
-    displayName: row.display_name,
-    age: calculateAge(row.birth_date),
-    gender: row.gender,
-    bio: row.bio,
-    distanceKm: row.distance_km,
-  }));
+  // Ссылки подписываем при сборке батча: он живёт в кеше час, а ссылка — столько же.
+  const covers = new Map(
+    (await findCoverPhotos(rows.map((row) => row.user_id))).map((photo) => [
+      photo.user_id,
+      photo.storage_key,
+    ]),
+  );
+
+  const cards = await Promise.all(
+    rows.map(async (row) => {
+      const key = covers.get(row.user_id);
+
+      return {
+        userId: row.user_id,
+        displayName: row.display_name,
+        age: calculateAge(row.birth_date),
+        gender: row.gender,
+        bio: row.bio,
+        distanceKm: row.distance_km,
+        photoUrl: key ? await signedUrl(key) : null,
+      };
+    }),
+  );
 
   const lastScanned = rows.at(-1);
   const exhausted = rows.length < REFILL_BATCH;

@@ -36,8 +36,8 @@ jobs:
 
       - run: npm ci
 
-      - name: Поднять Postgres и Redis
-        run: docker compose up -d postgres swipe-postgres redis --wait
+      - name: Поднять Postgres, Redis и MinIO
+        run: docker compose up -d postgres swipe-postgres redis minio minio-init --wait
 
       - run: npm run test:integration
 

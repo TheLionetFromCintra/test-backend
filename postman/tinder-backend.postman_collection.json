@@ -1704,6 +1704,87 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Photos",
+      "item": [
+        {
+          "name": "Upload photo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Выберите JPEG, PNG или WebP"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile/photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "photos"
+              ]
+            },
+            "description": "Загрузка фото: файл выберите вручную в теле запроса (form-data, поле file). Сервер поворачивает по EXIF, ужимает до 1080px и конвертирует в WebP, поэтому исходник может быть каким угодно тяжёлым. Формат определяется по содержимому файла, а не по Content-Type."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// В автопрогоне файл не выбран, поэтому проверяем корректный отказ вместо загрузки.",
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('photoId', pm.response.json().photo.id);",
+                  "  pm.test('загрузка удалась', () => pm.expect(pm.response.json().photo.url).to.be.a('string'));",
+                  "} else {",
+                  "  pm.test('без файла отвечает 400, а не 500', () => pm.response.to.have.status(400));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my photos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/profile/photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "photos"
+              ]
+            },
+            "description": "Свои фото со ссылками. Ссылки подписанные и живут час: сам бакет закрыт, прямой доступ к объектам невозможен."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('вернулся список', () => pm.expect(pm.response.json().photos).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

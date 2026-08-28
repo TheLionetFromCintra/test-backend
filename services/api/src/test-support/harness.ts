@@ -9,7 +9,9 @@ export const createTestApp = async (): Promise<FastifyInstance> =>
 
 // Между тестами чистим данные, а не пересоздаём схему: TRUNCATE на порядок быстрее миграций.
 export const resetDatabase = async (): Promise<void> => {
-  await query('TRUNCATE users, profiles, notifications, swiped_profiles, refresh_tokens CASCADE');
+  await query(
+    'TRUNCATE users, profiles, notifications, swiped_profiles, refresh_tokens, profile_photos CASCADE',
+  );
   await redis.flushdb();
 };
 

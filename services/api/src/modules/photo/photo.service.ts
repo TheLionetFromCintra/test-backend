@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+
+import { badRequest, conflict, notFound } from '@tinder/shared';
+import sharp from 'sharp';
+
+import { env } from '../../config/env.js';
+import { deleteObject, putObject, signedUrl } from '../../storage.js';
+import {
+  countPhotos,
+  deletePhoto,
+  findPhotoById,
+  findPhotos,
+  insertPhoto,
+  nextPosition,
+  type PhotoRow,
+} from './photo.repository.js';
+
+const MAX_SIDE = 1080;
+const ALLOWED_FORMATS = new Set(['jpeg', 'png', 'webp']);
+
+export interface Photo {
+  id: string;
+  position: number;
+  width: number;
+  height: number;
+  url: string;
+}
+
+const toPhoto = async (row: PhotoRow): Promise<Photo> => ({
+  id: row.id,
+  position: row.position,
+  width: row.width,
+  height: row.height,
+  url: await signedUrl(row.storage_key),
+});
+
+export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> => {
+  if (file.length === 0) {
+    throw badRequest('EMPTY_FILE', 'Uploaded file is empty');
+  }
+
+  if ((await countPhotos(userId)) >= env.maxPhotosPerUser) {
+    throw conflict('PHOTO_LIMIT_REACHED', `At most ${String(env.maxPhotosPerUser)} photos allowed`);
+  }
+
+  const image = sharp(file, { failOn: 'error' });
+  const meta = await image.metadata().catch(() => null);
+
+  // Формат берём из содержимого: Content-Type и расширение подделываются тривиально.
+  if (!meta?.format || !ALLOWED_FORMATS.has(meta.format)) {
+    throw badRequest('UNSUPPORTED_IMAGE', 'Only JPEG, PNG and WebP images are supported');
+  }
+
+  const resized = await image
+    .rotate()
+    .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer({ resolveWithObject: true });
+
+  const key = `${userId}/${randomUUID()}.webp`;
+
+  await putObject(key, resized.data, 'image/webp');
+
+  const row = await insertPhoto(
+    userId,
+    key,
+    await nextPosition(userId),
+    resized.info.width,
+    resized.info.height,
+    resized.info.size,
+  );
+
+  return toPhoto(row);
+};
+
+export const listPhotos = async (userId: string): Promise<Photo[]> =>
+  Promise.all((await findPhotos(userId)).map(toPhoto));
+
+export const removePhoto = async (userId: string, id: string): Promise<void> => {
+  const row = await findPhotoById(userId, id);
+
+  if (!row) {
+    throw notFound('PHOTO_NOT_FOUND', 'Photo not found');
+  }
+
+  await deletePhoto(userId, id);
+  await deleteObject(row.storage_key);
+};

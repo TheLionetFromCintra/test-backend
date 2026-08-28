@@ -17,14 +17,18 @@
     "test:integration": "API_DATABASE_URL=postgres://tinder:tinder@localhost:5432/tinder_test REDIS_URL=redis://localhost:6379/1 tsx --conditions=development --env-file-if-exists=../../.env --test --test-concurrency=1 \"src/**/*.integration.test.ts\""
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1120.0",
+    "@aws-sdk/s3-request-presigner": "^3.1120.0",
     "@fastify/jwt": "^10.2.2",
+    "@fastify/multipart": "^10.1.1",
     "@fastify/rate-limit": "^11.2.0",
     "@tinder/shared": "*",
     "argon2": "^0.45.1",
     "fastify": "^5.2.1",
     "ioredis": "^6.0.0",
+    "node-pg-migrate": "^9.0.0",
     "pg": "^8.23.0",
-    "zod": "^4.4.3",
-    "node-pg-migrate": "^9.0.0"
+    "sharp": "^0.35.4",
+    "zod": "^4.4.3"
   }
 }
