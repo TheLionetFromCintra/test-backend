@@ -23,6 +23,9 @@ const publicClient = new S3Client({
   region: 'us-east-1',
   credentials,
   forcePathStyle: true,
+  // Иначе SDK подмешивает в ссылку параметры контрольных сумм, которые тут не нужны.
+  requestChecksumCalculation: 'WHEN_REQUIRED',
+  responseChecksumValidation: 'WHEN_REQUIRED',
 });
 
 export const putObject = async (key: string, body: Buffer, contentType: string): Promise<void> => {
