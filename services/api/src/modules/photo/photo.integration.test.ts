@@ -62,11 +62,13 @@ describe('photos', () => {
 
     assert.equal(response.statusCode, 201);
 
-    const { photo } = response.json<{ photo: { width: number; height: number; url: string } }>();
+    const { photo } = response.json<{
+      photo: { id: string; width: number; height: number; url: string };
+    }>();
 
     assert.equal(photo.width, 1080);
     assert.equal(photo.height, 720);
-    assert.ok(photo.url.includes('.webp'));
+    assert.ok(photo.url.endsWith(`/photos/${photo.id}`));
   });
 
   it('определяет формат по содержимому, а не по заголовку', async () => {
@@ -110,6 +112,30 @@ describe('photos', () => {
     assert.equal(next.json<{ photo: { position: number } }>().photo.position, 0);
   });
 
+  it('короткая ссылка редиректит на подписанный адрес хранилища', async () => {
+    const uploaded = await upload(app, user, await makeImage(300, 300));
+    const { photo } = uploaded.json<{ photo: { id: string } }>();
+
+    const response = await app.inject({ method: 'GET', url: `/photos/${photo.id}` });
+
+    assert.equal(response.statusCode, 302);
+
+    const location = response.headers.location;
+
+    assert.ok(typeof location === 'string');
+    assert.ok(location.includes('X-Amz-Signature'));
+    assert.ok(location.includes('.webp'));
+  });
+
+  it('ссылка на несуществующее фото даёт 404', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/photos/00000000-0000-4000-8000-000000000000',
+    });
+
+    assert.equal(response.statusCode, 404);
+  });
+
   it('не даёт удалить чужое фото', async () => {
     const uploaded = await upload(app, user, await makeImage(200, 200));
     const { photo } = uploaded.json<{ photo: { id: string } }>();
@@ -145,6 +171,6 @@ describe('photos', () => {
       .cards.find((item) => item.userId === candidate.id);
 
     assert.ok(card);
-    assert.ok(card.photoUrl?.includes('.webp'));
+    assert.ok(card.photoUrl?.includes('/photos/'));
   });
 });

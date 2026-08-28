@@ -73,15 +73,25 @@ export const findPhotoById = async (userId: string, id: string): Promise<PhotoRo
   return result.rows[0] ?? null;
 };
 
+export const findPhotoByKey = async (id: string): Promise<PhotoRow | null> => {
+  const result = await query<PhotoRow>(
+    `SELECT id, user_id, storage_key, position, width, height, created_at
+     FROM profile_photos WHERE id = $1`,
+    [id],
+  );
+
+  return result.rows[0] ?? null;
+};
+
 export const deletePhoto = async (userId: string, id: string): Promise<void> => {
   await query(`DELETE FROM profile_photos WHERE user_id = $1 AND id = $2`, [userId, id]);
 };
 
 export const findCoverPhotos = async (
   userIds: string[],
-): Promise<{ user_id: string; storage_key: string }[]> => {
-  const result = await query<{ user_id: string; storage_key: string }>(
-    `SELECT DISTINCT ON (user_id) user_id, storage_key
+): Promise<{ user_id: string; id: string }[]> => {
+  const result = await query<{ user_id: string; id: string }>(
+    `SELECT DISTINCT ON (user_id) user_id, id
      FROM profile_photos
      WHERE user_id = ANY($1::uuid[])
      ORDER BY user_id, position`,

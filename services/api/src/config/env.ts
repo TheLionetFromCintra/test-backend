@@ -10,6 +10,7 @@ export const env = {
   authRateLimitMax: Number(optional('AUTH_RATE_LIMIT_MAX', '10')),
   authRateLimitWindow: optional('AUTH_RATE_LIMIT_WINDOW', '15 minutes'),
   refreshRateLimitMax: Number(optional('REFRESH_RATE_LIMIT_MAX', '60')),
+  publicUrl: optional('API_PUBLIC_URL', 'http://localhost:3000'),
   s3Endpoint: required('S3_ENDPOINT'),
   s3PublicEndpoint: optional('S3_PUBLIC_ENDPOINT', 'http://localhost:9000'),
   s3Bucket: optional('S3_BUCKET', 'profile-photos'),

@@ -9,6 +9,7 @@ import {
   countPhotos,
   deletePhoto,
   findPhotoById,
+  findPhotoByKey,
   findPhotos,
   insertPhoto,
   nextPosition,
@@ -26,13 +27,26 @@ export interface Photo {
   url: string;
 }
 
-const toPhoto = async (row: PhotoRow): Promise<Photo> => ({
+// Наружу отдаём короткую ссылку на свой редирект, а не подписанный URL хранилища.
+export const photoUrl = (id: string): string => `${env.publicUrl}/photos/${id}`;
+
+const toPhoto = (row: PhotoRow): Photo => ({
   id: row.id,
   position: row.position,
   width: row.width,
   height: row.height,
-  url: await signedUrl(row.storage_key),
+  url: photoUrl(row.id),
 });
+
+export const resolvePhotoLocation = async (id: string): Promise<string> => {
+  const row = await findPhotoByKey(id);
+
+  if (!row) {
+    throw notFound('PHOTO_NOT_FOUND', 'Photo not found');
+  }
+
+  return signedUrl(row.storage_key);
+};
 
 export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> => {
   if (file.length === 0) {
@@ -74,7 +88,7 @@ export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> 
 };
 
 export const listPhotos = async (userId: string): Promise<Photo[]> =>
-  Promise.all((await findPhotos(userId)).map(toPhoto));
+  (await findPhotos(userId)).map(toPhoto);
 
 export const removePhoto = async (userId: string, id: string): Promise<void> => {
   const row = await findPhotoById(userId, id);

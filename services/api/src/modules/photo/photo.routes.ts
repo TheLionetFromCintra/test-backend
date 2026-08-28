@@ -3,7 +3,7 @@ import { authenticate } from '@tinder/shared/auth-guard';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { listPhotos, removePhoto, uploadPhoto } from './photo.service.js';
+import { listPhotos, removePhoto, resolvePhotoLocation, uploadPhoto } from './photo.service.js';
 
 const photoIdParamSchema = z.object({ id: z.uuid() });
 
@@ -24,6 +24,16 @@ export const photoRoutes = async (app: FastifyInstance): Promise<void> => {
   app.get('/profile/photos', { preHandler: authenticate }, async (request) => ({
     photos: await listPhotos(request.user.sub),
   }));
+
+  // Без авторизации: тег <img> не шлёт заголовки. Идентификатор фото — случайный uuid,
+  // а сам объект в хранилище остаётся недоступным напрямую.
+  app.get('/photos/:id', async (request, reply) => {
+    const { id } = photoIdParamSchema.parse(request.params);
+
+    return reply
+      .header('cache-control', 'private, max-age=300')
+      .redirect(await resolvePhotoLocation(id), 302);
+  });
 
   app.delete('/profile/photos/:id', { preHandler: authenticate }, async (request, reply) => {
     const { id } = photoIdParamSchema.parse(request.params);
