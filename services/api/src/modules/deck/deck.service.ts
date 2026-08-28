@@ -14,10 +14,8 @@ import {
 } from './deck.cache.js';
 import { findDeckCandidates } from './deck.repository.js';
 import { type DeckCursor } from './deck.schemas.js';
-import { boundingBox, distanceKm } from './geo.js';
 
 const REFILL_BATCH = 100;
-const OVERFETCH_FACTOR = 2;
 const REFILL_THRESHOLD = 30;
 const LOCK_WAIT_ATTEMPTS = 20;
 const LOCK_WAIT_DELAY_MS = 50;
@@ -44,9 +42,6 @@ const buildBatch = async (
   cursor: DeckCursor | null,
 ): Promise<{ cards: DeckCard[]; nextCursor: DeckCursor | null }> => {
   const { latitude, longitude } = viewer;
-  const viewerLocation = latitude === null || longitude === null ? null : { latitude, longitude };
-
-  const fetchLimit = viewerLocation ? REFILL_BATCH * OVERFETCH_FACTOR : REFILL_BATCH;
 
   const rows = await findDeckCandidates({
     viewerId: viewer.user_id,
@@ -55,34 +50,25 @@ const buildBatch = async (
     interestedIn: viewer.interested_in,
     minAge: viewer.min_age,
     maxAge: viewer.max_age,
-    box: viewerLocation
-      ? boundingBox(viewerLocation.latitude, viewerLocation.longitude, viewer.search_radius_km)
-      : null,
+    location:
+      latitude === null || longitude === null
+        ? null
+        : { latitude, longitude, radiusKm: viewer.search_radius_km },
     cursor,
-    limit: fetchLimit,
+    limit: REFILL_BATCH,
   });
 
-  const cards = rows
-    .map((row) => ({
-      userId: row.user_id,
-      displayName: row.display_name,
-      age: calculateAge(row.birth_date),
-      gender: row.gender,
-      bio: row.bio,
-      distanceKm:
-        viewerLocation && row.latitude !== null && row.longitude !== null
-          ? distanceKm(
-              viewerLocation.latitude,
-              viewerLocation.longitude,
-              row.latitude,
-              row.longitude,
-            )
-          : null,
-    }))
-    .filter((card) => card.distanceKm === null || card.distanceKm <= viewer.search_radius_km);
+  const cards = rows.map((row) => ({
+    userId: row.user_id,
+    displayName: row.display_name,
+    age: calculateAge(row.birth_date),
+    gender: row.gender,
+    bio: row.bio,
+    distanceKm: row.distance_km,
+  }));
 
   const lastScanned = rows.at(-1);
-  const exhausted = rows.length < fetchLimit;
+  const exhausted = rows.length < REFILL_BATCH;
 
   return {
     cards,

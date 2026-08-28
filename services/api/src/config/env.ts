@@ -13,4 +13,6 @@ export const env = {
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '15m'),
   refreshTokenTtlDays: Number(optional('REFRESH_TOKEN_TTL_DAYS', '30')),
+  refreshTokenGraceDays: Number(optional('REFRESH_TOKEN_GRACE_DAYS', '30')),
+  tokenCleanupIntervalMs: Number(optional('TOKEN_CLEANUP_INTERVAL_MS', '3600000')),
 } as const;

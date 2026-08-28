@@ -1,12 +1,11 @@
 import { query } from '../../db.js';
 import { type ProfileRow } from '../profile/profile.repository.js';
 import { type DeckCursor } from './deck.schemas.js';
-import { type BoundingBox } from './geo.js';
 
 export type DeckCandidateRow = Pick<
   ProfileRow,
   'user_id' | 'display_name' | 'birth_date' | 'gender' | 'bio' | 'latitude' | 'longitude'
-> & { created_at: string };
+> & { created_at: string; distance_km: number | null };
 
 export interface DeckFilters {
   viewerId: string;
@@ -15,7 +14,7 @@ export interface DeckFilters {
   interestedIn: ProfileRow['interested_in'];
   minAge: number;
   maxAge: number;
-  box: BoundingBox | null;
+  location: { latitude: number; longitude: number; radiusKm: number } | null;
   cursor: DeckCursor | null;
   limit: number;
 }
@@ -46,18 +45,20 @@ export const findDeckCandidates = async (filters: DeckFilters): Promise<DeckCand
     conditions.push(`p.gender::text = $${String(params.length)}`);
   }
 
-  if (filters.box) {
+  let distanceSelect = 'NULL::float8 AS distance_km';
+
+  if (filters.location) {
     params.push(
-      filters.box.minLatitude,
-      filters.box.maxLatitude,
-      filters.box.minLongitude,
-      filters.box.maxLongitude,
+      filters.location.longitude,
+      filters.location.latitude,
+      filters.location.radiusKm * 1000,
     );
-    const first = params.length - 3;
-    conditions.push(
-      `p.latitude BETWEEN $${String(first)} AND $${String(first + 1)}`,
-      `p.longitude BETWEEN $${String(first + 2)} AND $${String(first + 3)}`,
-    );
+    const lon = params.length - 2;
+    const point = `ST_SetSRID(ST_MakePoint($${String(lon)}, $${String(lon + 1)}), 4326)::geography`;
+
+    // ST_DWithin считает по сфере, поэтому это настоящий круг, а не прямоугольник.
+    conditions.push(`ST_DWithin(p.location, ${point}, $${String(lon + 2)})`);
+    distanceSelect = `round((ST_Distance(p.location, ${point}) / 1000)::numeric, 1)::float8 AS distance_km`;
   }
 
   if (filters.cursor) {
@@ -72,7 +73,8 @@ export const findDeckCandidates = async (filters: DeckFilters): Promise<DeckCand
 
   const result = await query<DeckCandidateRow>(
     `SELECT p.user_id, p.display_name, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date,
-            p.gender, p.bio, p.latitude, p.longitude, p.created_at::text AS created_at
+            p.gender, p.bio, p.latitude, p.longitude, p.created_at::text AS created_at,
+            ${distanceSelect}
      FROM profiles p
      WHERE ${conditions.join('\n       AND ')}
      ORDER BY p.created_at, p.user_id

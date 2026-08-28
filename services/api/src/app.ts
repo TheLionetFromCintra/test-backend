@@ -12,6 +12,7 @@ import { notificationRoutes } from './modules/notification/notification.routes.j
 import { profileRoutes } from './modules/profile/profile.routes.js';
 import { closeRedis, redis } from './redis.js';
 import { startSwipeProjection, stopSwipeProjection } from './swipe-projection.js';
+import { startTokenCleanup } from './token-cleanup.js';
 
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('api') });
@@ -33,6 +34,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   app.addHook('onClose', async () => {
+    clearInterval(cleanupTimer);
+
     await Promise.all([closeDb(), closeRedis(), stopSwipeProjection()]);
   });
 
@@ -67,6 +70,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   await startSwipeProjection(app.log as never);
+
+  const cleanupTimer = startTokenCleanup(app.log as never);
 
   await app.register(authRoutes);
   await app.register(profileRoutes);

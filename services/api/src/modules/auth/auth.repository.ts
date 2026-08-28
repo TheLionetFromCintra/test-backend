@@ -102,3 +102,14 @@ export const revokeAllUserTokens = async (userId: string): Promise<number> => {
 
   return result.rowCount ?? 0;
 };
+
+export const deleteStaleRefreshTokens = async (graceDays: number): Promise<number> => {
+  const result = await query(
+    `DELETE FROM refresh_tokens
+     WHERE expires_at < now() - make_interval(days => $1)
+        OR revoked_at < now() - make_interval(days => $1)`,
+    [graceDays],
+  );
+
+  return result.rowCount ?? 0;
+};
