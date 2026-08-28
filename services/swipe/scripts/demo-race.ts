@@ -12,11 +12,7 @@ const createUser = async (label: string): Promise<string> => {
   return row.id;
 };
 
-/**
- * Наивная схема из ролика: на каждый лайк своя строка, затем отдельный SELECT
- * проверяет встречный лайк. Две параллельные транзакции не видят незакоммиченных
- * изменений друг друга — совпадение теряется.
- */
+// Наивная схема: строка на лайк плюс отдельный SELECT — теряет совпадения.
 const naiveLike = async (from: string, to: string, delayMs: number): Promise<boolean> => {
   const client = await pool.connect();
   try {
@@ -34,7 +30,7 @@ const naiveLike = async (from: string, to: string, delayMs: number): Promise<boo
   }
 };
 
-/** Наша схема: пара живёт в одной строке, INSERT ... ON CONFLICT ... RETURNING атомарен. */
+// Наша схема: пара в одной строке, upsert с RETURNING атомарен.
 const pairLike = async (viewer: string, target: string): Promise<boolean> => {
   const [a, b] = viewer < target ? [viewer, target] : [target, viewer];
   const viewerIsA = viewer === a;

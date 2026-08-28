@@ -62,7 +62,7 @@ export const saveOwnProfile = async (
 ): Promise<OwnProfile> => {
   const row = await upsertProfile(userId, input);
 
-  // Предпочтения могли измениться — колода, собранная по старым, больше не валидна.
+  // Предпочтения могли измениться — старая колода больше не валидна.
   await invalidateDeck(userId);
 
   return toOwnProfile(row);

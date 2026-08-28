@@ -13,7 +13,7 @@ const log = createLogger('notification-worker');
 
 const consumer = kafka.consumer({ groupId: env.kafkaGroupId });
 
-/** Заглушка вместо APNs/FCM: в реальном сервисе здесь был бы вызов внешнего API. */
+// Заглушка вместо APNs/FCM.
 const sendPush = (userId: string, title: string): void => {
   log.info({ userId, title }, 'push sent');
 };
@@ -52,8 +52,7 @@ const run = async (): Promise<void> => {
         JSON.parse(message.value.toString()) as unknown,
       );
 
-      // Сообщение неизвестной формы обработать невозможно ни сейчас, ни при повторе.
-      // Пропускаем его, иначе оно навсегда заблокирует свою партицию.
+      // Иначе неразбираемое сообщение навсегда заблокирует партицию.
       if (!parsed.success) {
         log.error({ ...context, issues: parsed.error.issues }, 'malformed event skipped');
 
@@ -66,7 +65,7 @@ const run = async (): Promise<void> => {
         await handleMatchCreated(parsed.data);
       } catch (error) {
         if (!isPermanentDataError(error)) {
-          // Временный сбой (база недоступна, дедлок) — пробрасываем, kafkajs повторит.
+          // Временный сбой — kafkajs повторит.
           throw error;
         }
 

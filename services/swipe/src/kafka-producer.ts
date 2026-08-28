@@ -12,8 +12,6 @@ export const startProducer = async (): Promise<void> => {
   const instance = kafka.producer({
     allowAutoTopicCreation: false,
     createPartitioner: Partitioners.DefaultPartitioner,
-    // Публикатор работает вне HTTP-запроса, поэтому может ретраить до победного.
-    // Идемпотентный producer при этом гарантирует, что ретрай не создаст дубль в топике.
     idempotent: true,
     retry: { retries: Number.MAX_SAFE_INTEGER, initialRetryTime: 300, maxRetryTime: 10_000 },
   });
@@ -54,8 +52,6 @@ export const publishBatch = async (messages: OutboxMessage[]): Promise<void> => 
   await producer.sendBatch({
     topicMessages: [...byTopic].map(([topic, items]) => ({
       topic,
-      // Ключ определяет партицию: все события одной пары попадают в одну
-      // и обрабатываются строго по порядку.
       messages: items.map((item) => ({ key: item.key, value: item.value })),
     })),
   });

@@ -59,7 +59,6 @@ const seed = async (): Promise<void> => {
       birthDates.push(randomBirthDate());
       genders.push(pick(GENDERS));
       preferences.push(pick(PREFERENCES));
-      // Разброс ±0.9° вокруг центра города — примерно ±100 км.
       latitudes.push(Number((city.lat + (Math.random() - 0.5) * 1.8).toFixed(5)));
       longitudes.push(Number((city.lon + (Math.random() - 0.5) * 1.8).toFixed(5)));
     }

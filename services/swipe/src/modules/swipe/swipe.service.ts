@@ -10,10 +10,6 @@ export interface SwipeResult {
   matchedAt: Date | null;
 }
 
-/**
- * Матч отдаётся только идентификаторами: имя и bio лежат в базе сервиса профилей,
- * и join между базами невозможен. Обогащает данные тот, кто их показывает.
- */
 export interface Match {
   userId: string;
   matchedAt: Date;
@@ -31,17 +27,14 @@ export const swipe = async (viewerId: string, input: SwipeInput): Promise<SwipeR
 
   const pair = orderPair(viewerId, input.targetUserId);
 
-  // Свайп и событие о матче пишутся ОДНОЙ транзакцией. Публикация в Kafka отсюда
-  // убрана: невозможно атомарно записать в базу и в брокер, поэтому в базу кладём
-  // и то и другое, а в Kafka событие отправит отдельный публикатор.
+  // Свайп и события пишутся одной транзакцией; в Kafka их отправит публикатор.
   const row = await withTransaction(async (client) => {
     const swipeRow = await recordSwipe(client, pair, input.decision === 'like');
     const justMatched =
       swipeRow.matched_at !== null &&
       swipeRow.matched_at.getTime() === swipeRow.updated_at.getTime();
 
-    // Событие о каждом свайпе: по нему сервис колоды строит у себя проекцию
-    // «кого этот юзер уже видел» — своей таблицы swipes у него больше нет.
+    // По этому событию сервис колоды строит свою проекцию просмотренных.
     await enqueueEvent(client, TOPIC_SWIPE_RECORDED, viewerId, {
       viewerId,
       targetId: input.targetUserId,

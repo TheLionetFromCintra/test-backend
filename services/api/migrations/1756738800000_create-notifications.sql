@@ -9,8 +9,7 @@ CREATE TABLE notifications (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Consumer получает сообщения at-least-once, поэтому одно и то же событие может
--- прийти дважды. Уникальный ключ делает вставку идемпотентной.
+-- Consumer работает at-least-once, поэтому вставка должна быть идемпотентной.
 CREATE UNIQUE INDEX notifications_dedup_idx ON notifications (user_id, type, dedup_key);
 CREATE INDEX notifications_user_created_idx ON notifications (user_id, created_at DESC);
 

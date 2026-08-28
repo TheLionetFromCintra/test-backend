@@ -10,8 +10,6 @@ import { swipeRoutes } from './modules/swipe/swipe.routes.js';
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('swipe') });
 
-  // Тот же JWT_SECRET, что и у API: токен выписывает auth, а проверить его
-  // может любой сервис — для этого не нужен ни запрос к API, ни общая база.
   await app.register(fastifyJwt, { secret: env.jwtSecret });
 
   app.addHook('onClose', async () => {

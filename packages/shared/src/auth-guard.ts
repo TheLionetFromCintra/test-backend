@@ -1,5 +1,3 @@
-// Импорт нужен, чтобы модуль попал в программу: аугментировать можно только то,
-// что TypeScript уже видит.
 import '@fastify/jwt';
 
 import { type FastifyRequest } from 'fastify';

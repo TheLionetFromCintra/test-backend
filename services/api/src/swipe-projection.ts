@@ -11,10 +11,7 @@ import { rememberSwipe } from './modules/deck/swiped.repository.js';
 
 const consumer = kafka.consumer({ groupId: 'api-swipe-projection' });
 
-/**
- * Держит у сервиса колоды локальную копию свайпов. Консьюмер живёт внутри API,
- * потому что проекция нужна именно колоде и никому больше.
- */
+// Локальная копия свайпов: своей таблицы swipes у API нет.
 export const startSwipeProjection = async (log: Logger): Promise<void> => {
   await consumer.connect();
   await consumer.subscribe({ topic: TOPIC_SWIPE_RECORDED, fromBeginning: true });
@@ -39,7 +36,6 @@ export const startSwipeProjection = async (log: Logger): Promise<void> => {
 
       try {
         await rememberSwipe(viewerId, targetId, swipedAt);
-        // Карточка могла остаться в уже собранной колоде — выбрасываем её кеш.
         await invalidateDeck(viewerId);
       } catch (error) {
         if (!isPermanentDataError(error)) {

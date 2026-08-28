@@ -27,8 +27,7 @@ export const findDeckCandidates = async (filters: DeckFilters): Promise<DeckCand
     'p.min_age <= $3 AND p.max_age >= $3',
     'p.birth_date <= (current_date - make_interval(years => $4))',
     'p.birth_date > (current_date - make_interval(years => $5 + 1))',
-    // Фильтр по локальной проекции: таблица swipes живёт в другом сервисе,
-    // а здесь лежит копия, которую наполняет консьюмер swipe-recorded.
+    // Фильтр по локальной проекции: таблица swipes в другом сервисе.
     `NOT EXISTS (
        SELECT 1 FROM swiped_profiles sp
        WHERE sp.viewer_id = $1 AND sp.target_id = p.user_id
