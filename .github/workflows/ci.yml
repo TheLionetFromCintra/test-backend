@@ -23,6 +23,24 @@ jobs:
       - run: npm run format:check
       - run: npm test
 
+  integration:
+    name: Интеграционные тесты
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Поднять Postgres и Redis
+        run: docker compose up -d postgres swipe-postgres redis --wait
+
+      - run: npm run test:integration
+
   e2e:
     name: API-тесты на поднятом стенде
     runs-on: ubuntu-latest

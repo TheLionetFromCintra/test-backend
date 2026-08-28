@@ -178,10 +178,22 @@ npm run check
 каждый push и pull request, плюс поднимает весь стек и прогоняет Postman-коллекцию.
 
 ```bash
+npm run test:integration
+```
+
+Интеграционные тесты: поднимают приложение через `app.inject()` без открытия порта
+и работают с отдельными базами `tinder_test` и `tinder_swipes_test` — данные
+разработки не затрагиваются. Нужны запущенные Postgres и Redis:
+
+```bash
+docker compose up -d postgres swipe-postgres redis
+```
+
+```bash
 npm run test:api
 ```
 
-API-тесты Postman-коллекции через Newman (нужен запущенный сервер).
+API-тесты Postman-коллекции через Newman (нужен запущенный стенд целиком).
 
 ```bash
 npm run demo:race

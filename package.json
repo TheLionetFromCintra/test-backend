@@ -20,10 +20,13 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test:unit --workspaces --if-present",
     "test:api": "docker exec tinder-redis redis-cli eval \"for _,k in ipairs(redis.call('keys','rl:*')) do redis.call('del',k) end return 1\" 0 > /dev/null 2>&1; newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
-    "build": "tsc -b"
+    "build": "tsc -b",
+    "test:unit": "npm run test:unit --workspaces --if-present",
+    "test:db": "./scripts/prepare-test-db.sh",
+    "test:integration": "npm run test:db && npm run test:integration --workspaces --if-present"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

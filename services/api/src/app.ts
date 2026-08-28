@@ -14,7 +14,13 @@ import { closeRedis, redis } from './redis.js';
 import { startSwipeProjection, stopSwipeProjection } from './swipe-projection.js';
 import { startTokenCleanup } from './token-cleanup.js';
 
-export const buildApp = async (): Promise<FastifyInstance> => {
+export interface BuildAppOptions {
+  startConsumers?: boolean;
+}
+
+export const buildApp = async ({
+  startConsumers = true,
+}: BuildAppOptions = {}): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('api') });
 
   // Счётчики в Redis: в памяти каждый инстанс считал бы свой лимит.
@@ -34,9 +40,11 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   app.addHook('onClose', async () => {
-    clearInterval(cleanupTimer);
+    if (cleanupTimer) {
+      clearInterval(cleanupTimer);
+    }
 
-    await Promise.all([closeDb(), closeRedis(), stopSwipeProjection()]);
+    await Promise.all([closeDb(), closeRedis(), startConsumers ? stopSwipeProjection() : null]);
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -69,9 +77,11 @@ export const buildApp = async (): Promise<FastifyInstance> => {
     return { status: 'ok', uptime: process.uptime() };
   });
 
-  await startSwipeProjection(app.log as never);
+  if (startConsumers) {
+    await startSwipeProjection(app.log as never);
+  }
 
-  const cleanupTimer = startTokenCleanup(app.log as never);
+  const cleanupTimer = startConsumers ? startTokenCleanup(app.log as never) : null;
 
   await app.register(authRoutes);
   await app.register(profileRoutes);
