@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static:
+    name: Типы, линтер, формат, юнит-тесты
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  e2e:
+    name: API-тесты на поднятом стенде
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Поднять весь стек
+        env:
+          JWT_SECRET: ci-secret-not-used-anywhere-else
+        run: docker compose up -d --build --wait
+
+      - name: Наполнить базу профилями
+        env:
+          API_DATABASE_URL: postgres://tinder:tinder@localhost:5432/tinder
+        run: npm run seed 5000
+
+      - name: Прогнать Postman-коллекцию
+        run: npx newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json
+
+      - name: Логи сервисов при падении
+        if: failure()
+        run: docker compose logs --tail 100
+
+      - name: Погасить стенд
+        if: always()
+        run: docker compose down -v

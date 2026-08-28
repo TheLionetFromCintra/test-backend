@@ -2,16 +2,16 @@
   "files": [],
   "references": [
     {
-      "path": "packages/shared"
+      "path": "packages/shared/tsconfig.build.json"
     },
     {
-      "path": "services/api"
+      "path": "services/api/tsconfig.build.json"
     },
     {
-      "path": "services/swipe"
+      "path": "services/swipe/tsconfig.build.json"
     },
     {
-      "path": "services/notifications"
+      "path": "services/notifications/tsconfig.build.json"
     }
   ]
 }

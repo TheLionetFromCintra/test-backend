@@ -66,10 +66,11 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:9094
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -86,6 +87,130 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+
+  api-migrate:
+    build: .
+    container_name: tinder-api-migrate
+    working_dir: /app/services/api
+    command: ['node', '/app/node_modules/.bin/node-pg-migrate', 'up']
+    environment:
+      DATABASE_URL: postgres://tinder:tinder@postgres:5432/tinder
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  swipe-migrate:
+    build: .
+    container_name: tinder-swipe-migrate
+    working_dir: /app/services/swipe
+    command: ['node', '/app/node_modules/.bin/node-pg-migrate', 'up']
+    environment:
+      DATABASE_URL: postgres://tinder:tinder@swipe-postgres:5432/tinder_swipes
+    depends_on:
+      swipe-postgres: { condition: service_healthy }
+    restart: 'no'
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    container_name: tinder-kafka-init
+    command: >
+      sh -c "
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9094 --create --if-not-exists --topic match-created --partitions 3 --replication-factor 1 &&
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9094 --create --if-not-exists --topic swipe-recorded --partitions 3 --replication-factor 1
+      "
+    depends_on:
+      kafka: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    build: .
+    container_name: tinder-api
+    restart: unless-stopped
+    command: ['node', 'services/api/dist/server.js']
+    environment:
+      NODE_ENV: production
+      API_DATABASE_URL: postgres://tinder:tinder@postgres:5432/tinder
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9094
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - '3000:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      api-migrate: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
+
+  swipe:
+    build: .
+    container_name: tinder-swipe
+    restart: unless-stopped
+    command: ['node', 'services/swipe/dist/server.js']
+    environment:
+      NODE_ENV: production
+      SWIPE_DATABASE_URL: postgres://tinder:tinder@swipe-postgres:5432/tinder_swipes
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9094
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - '3001:3001'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3001/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      swipe-postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      swipe-migrate: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
+
+  outbox-publisher:
+    build: .
+    container_name: tinder-outbox
+    restart: unless-stopped
+    command: ['node', 'services/swipe/dist/outbox-publisher.js']
+    environment:
+      NODE_ENV: production
+      SWIPE_DATABASE_URL: postgres://tinder:tinder@swipe-postgres:5432/tinder_swipes
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9094
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      swipe-postgres: { condition: service_healthy }
+      swipe-migrate: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
+
+  notifications:
+    build: .
+    container_name: tinder-notifications
+    restart: unless-stopped
+    command: ['node', 'services/notifications/dist/worker.js']
+    environment:
+      NODE_ENV: production
+      API_DATABASE_URL: postgres://tinder:tinder@postgres:5432/tinder
+      KAFKA_BROKERS: kafka:9094
+    depends_on:
+      postgres: { condition: service_healthy }
+      api-migrate: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
 
 volumes:
   pgdata:

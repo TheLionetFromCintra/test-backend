@@ -21,8 +21,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
-    "test:api": "docker exec tinder-redis redis-cli --no-raw eval \"for _,k in ipairs(redis.call('keys','rl:*')) do redis.call('del',k) end return 1\" 0 > /dev/null; newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
+    "test:api": "docker exec tinder-redis redis-cli eval \"for _,k in ipairs(redis.call('keys','rl:*')) do redis.call('del',k) end return 1\" 0 > /dev/null 2>&1; newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "build": "tsc -b"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

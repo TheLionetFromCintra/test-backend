@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env
+postman
+*.log
+README.md
+*.tsbuildinfo
+**/*.tsbuildinfo
+.github

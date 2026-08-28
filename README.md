@@ -27,21 +27,43 @@ JWT проверяют оба HTTP-сервиса одним общим секр
 - Node.js 22+
 - Docker
 
-## Запуск
+## Запуск целиком в Docker
 
 ```bash
-docker compose up -d
-npm install
 cp .env.example .env
-npm run migrate:up
 ```
 
-Миграции применяются к обеим базам: каждый сервис мигрирует только свою.
-
-В `.env` замените `JWT_SECRET` на собственный:
+Замените `JWT_SECRET` на собственный:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Дальше одна команда поднимает инфраструктуру и все сервисы, применяет миграции
+и создаёт топики Kafka:
+
+```bash
+docker compose up -d --build --wait
+```
+
+API — на `http://localhost:3000`, сервис свайпов — на `http://localhost:3001`.
+
+Остановить:
+
+```bash
+docker compose down
+```
+
+Добавьте `-v`, чтобы стереть и данные.
+
+## Запуск для разработки
+
+Инфраструктура в Docker, сервисы — локально с hot reload:
+
+```bash
+docker compose up -d postgres swipe-postgres redis kafka kafka-init
+npm install
+npm run migrate:up
 ```
 
 Дальше четыре процесса, каждый в своём терминале:
@@ -67,12 +89,6 @@ npm run worker
 - `outbox` — публикует события свайп-сервиса в Kafka
 - `worker` — читает Kafka и создаёт уведомления
 
-Топики создаются автоматически при первом запуске; если нужно вручную:
-
-```bash
-docker exec tinder-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic swipe-recorded --partitions 3 --replication-factor 1
-```
-
 ## Лимиты запросов
 
 Счётчики живут в Redis, поэтому лимит общий для всех инстансов сервиса. Ключ —
@@ -95,13 +111,16 @@ docker exec tinder-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server local
 npm run seed 50000
 ```
 
+Без них колода будет пустой.
+
 ## Проверки
 
 ```bash
 npm run check
 ```
 
-Прогоняет typecheck, ESLint, Prettier и юнит-тесты.
+Прогоняет typecheck, ESLint, Prettier и юнит-тесты. То же самое гоняет CI на
+каждый push и pull request, плюс поднимает весь стек и прогоняет Postman-коллекцию.
 
 ```bash
 npm run test:api

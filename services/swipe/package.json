@@ -4,12 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
-    "outbox": "tsx watch --env-file-if-exists=../../.env src/outbox-publisher.ts",
+    "dev": "tsx watch --conditions=development --env-file-if-exists=../../.env src/server.ts",
+    "outbox": "tsx watch --conditions=development --env-file-if-exists=../../.env src/outbox-publisher.ts",
     "migrate": "node --env-file-if-exists=../../.env ../../node_modules/.bin/node-pg-migrate --database-url-var SWIPE_DATABASE_URL",
     "migrate:up": "npm run migrate -- up",
-    "demo:race": "tsx --env-file-if-exists=../../.env scripts/demo-race.ts",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "demo:race": "tsx --conditions=development --env-file-if-exists=../../.env scripts/demo-race.ts",
+    "test": "tsx --conditions=development --test \"src/**/*.test.ts\"",
+    "start": "node dist/server.js",
+    "outbox:start": "node dist/outbox-publisher.js",
+    "migrate:up:prod": "node-pg-migrate up",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@fastify/jwt": "^10.2.2",
@@ -19,6 +23,7 @@
     "ioredis": "^6.0.0",
     "kafkajs": "^2.2.4",
     "pg": "^8.23.0",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "node-pg-migrate": "^9.0.0"
   }
 }
