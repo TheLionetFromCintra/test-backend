@@ -25,8 +25,7 @@ export const photoRoutes = async (app: FastifyInstance): Promise<void> => {
     photos: await listPhotos(request.user.sub),
   }));
 
-  // Без авторизации: тег <img> не шлёт заголовки. Идентификатор фото — случайный uuid,
-  // а сам объект в хранилище остаётся недоступным напрямую.
+  // Без авторизации: тег <img> не шлёт заголовки, а id фото — случайный uuid.
   app.get('/photos/:id', async (request, reply) => {
     const { id } = photoIdParamSchema.parse(request.params);
 
