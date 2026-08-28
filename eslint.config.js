@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'migrations/**', 'postman/**'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/migrations/**', 'postman/**'],
   },
 
   js.configs.recommended,
@@ -56,7 +56,7 @@ export default tseslint.config(
 
   {
     // describe/it из node:test возвращают промисы, но раннер отслеживает их сам.
-    files: ['src/**/*.test.ts'],
+    files: ['**/*.test.ts'],
     rules: {
       '@typescript-eslint/no-floating-promises': 'off',
     },
@@ -64,7 +64,7 @@ export default tseslint.config(
 
   {
     // CLI-скрипты печатают в stdout — это их интерфейс, а не забытый отладочный вывод.
-    files: ['scripts/**/*.ts'],
+    files: ['**/scripts/**/*.ts'],
     rules: {
       'no-console': 'off',
     },
@@ -72,7 +72,7 @@ export default tseslint.config(
 
   {
     // Плагины Fastify обязаны быть async по контракту, даже без await внутри.
-    files: ['src/**/*.routes.ts'],
+    files: ['**/*.routes.ts'],
     rules: {
       '@typescript-eslint/require-await': 'off',
     },

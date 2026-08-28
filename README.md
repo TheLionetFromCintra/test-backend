@@ -2,14 +2,25 @@
 
 Учебный бэкенд приложения знакомств: Node.js + TypeScript + Fastify, Postgres, Redis, Kafka.
 
-## Что реализовано
+## Сервисы
 
-- **auth** — регистрация и вход, argon2id для паролей, JWT
-- **profile** — анкета, предпочтения, координаты
-- **deck** — колода кандидатов: keyset-выборка из Postgres, готовые карточки в Redis
-- **swipe** — свайпы и совпадения, пара решений в одной строке (защита от гонок)
-- **outbox** — события пишутся в БД одной транзакцией со свайпом
-- **notification** — уведомления о совпадениях через Kafka
+Монорепа на npm workspaces, три независимых сервиса и общий пакет.
+
+| Сервис | Порт | База | Что делает |
+|---|---|---|---|
+| `@tinder/api` | 3000 | `tinder` | auth, профили, колода, чтение уведомлений |
+| `@tinder/swipe` | 3001 | `tinder_swipes` | свайпы, совпадения, публикатор outbox |
+| `@tinder/notifications` | — | `tinder` | воркер: Kafka → уведомления |
+| `@tinder/shared` | — | — | общий код: пул БД, логгер, ошибки, контракты событий |
+
+Сервисы не ходят в чужие базы. Всё межсервисное взаимодействие — через Kafka:
+
+- `swipe-recorded` — каждый свайп; API строит из него локальную проекцию
+  `swiped_profiles`, чтобы не показывать в колоде уже просмотренных
+- `match-created` — совпадение; воркер уведомлений создаёт запись и «отправляет» пуш
+
+JWT проверяют оба HTTP-сервиса одним общим секретом — обращаться к auth за
+валидацией токена не нужно.
 
 ## Требования
 
@@ -25,16 +36,22 @@ cp .env.example .env
 npm run migrate:up
 ```
 
+Миграции применяются к обеим базам: каждый сервис мигрирует только свою.
+
 В `.env` замените `JWT_SECRET` на собственный:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Дальше три процесса, каждый в своём терминале:
+Дальше четыре процесса, каждый в своём терминале:
 
 ```bash
 npm run dev
+```
+
+```bash
+npm run swipe
 ```
 
 ```bash
@@ -45,9 +62,16 @@ npm run outbox
 npm run worker
 ```
 
-- `dev` — HTTP API на `http://localhost:3000`
-- `outbox` — публикует события из таблицы `outbox` в Kafka
+- `dev` — API на `http://localhost:3000`
+- `swipe` — сервис свайпов на `http://localhost:3001`
+- `outbox` — публикует события свайп-сервиса в Kafka
 - `worker` — читает Kafka и создаёт уведомления
+
+Топики создаются автоматически при первом запуске; если нужно вручную:
+
+```bash
+docker exec tinder-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic swipe-recorded --partitions 3 --replication-factor 1
+```
 
 ## Тестовые данные
 
@@ -84,16 +108,22 @@ npm run demo:race
 ## Структура
 
 ```
-src/
-  server.ts               точка входа API
-  outbox-publisher.ts     точка входа публикатора
-  notification-worker.ts  точка входа воркера уведомлений
-  app.ts                  сборка Fastify-приложения
-  config/                 переменные окружения
-  db/                     пул Postgres, Redis, транзакции
-  kafka/                  клиент, продюсер, схемы событий
-  lib/                    общие утилиты
-  modules/                бизнес-модули (routes → service → repository)
-migrations/               SQL-миграции
-scripts/                  сидер и демонстрации
+packages/shared/          общий код и контракты событий
+services/
+  api/
+    migrations/           users, profiles, notifications, swiped_profiles
+    src/
+      server.ts           точка входа
+      swipe-projection.ts консьюмер swipe-recorded
+      modules/            auth, profile, deck, notification
+  swipe/
+    migrations/           swipes, outbox
+    src/
+      server.ts           точка входа HTTP
+      outbox-publisher.ts точка входа публикатора
+      modules/            swipe, outbox
+  notifications/
+    src/worker.ts         консьюмер match-created
 ```
+
+Внутри каждого модуля слои идут сверху вниз: `routes` → `service` → `repository`.

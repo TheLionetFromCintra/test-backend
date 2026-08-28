@@ -1,0 +1,22 @@
+{
+  "name": "@tinder/swipe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "outbox": "tsx watch --env-file-if-exists=../../.env src/outbox-publisher.ts",
+    "migrate": "node --env-file-if-exists=../../.env ../../node_modules/.bin/node-pg-migrate --database-url-var SWIPE_DATABASE_URL",
+    "migrate:up": "npm run migrate -- up",
+    "demo:race": "tsx --env-file-if-exists=../../.env scripts/demo-race.ts",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.2",
+    "@tinder/shared": "*",
+    "fastify": "^5.2.1",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.0",
+    "zod": "^4.4.3"
+  }
+}

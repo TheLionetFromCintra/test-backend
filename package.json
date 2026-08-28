@@ -3,42 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node --env-file-if-exists=.env dist/server.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "migrate": "node --env-file-if-exists=.env ./node_modules/.bin/node-pg-migrate",
-    "migrate:up": "npm run migrate -- up",
-    "migrate:down": "npm run migrate -- down",
-    "test:api": "newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json",
+    "dev": "npm run dev --workspace @tinder/api",
+    "swipe": "npm run dev --workspace @tinder/swipe",
+    "outbox": "npm run outbox --workspace @tinder/swipe",
+    "worker": "npm run dev --workspace @tinder/notifications",
+    "migrate:up": "npm run migrate:up --workspaces --if-present",
+    "seed": "npm run seed --workspace @tinder/api",
+    "demo:race": "npm run demo:race --workspace @tinder/swipe",
+    "typecheck": "tsc -b",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
-    "seed": "tsx --env-file-if-exists=.env scripts/seed-profiles.ts",
-    "demo:race": "tsx --env-file-if-exists=.env scripts/demo-race.ts",
-    "worker": "tsx watch --env-file-if-exists=.env src/notification-worker.ts",
-    "worker:start": "node --env-file-if-exists=.env dist/notification-worker.js",
-    "test": "tsx --test \"src/**/*.test.ts\"",
-    "test:watch": "tsx --test --watch \"src/**/*.test.ts\"",
-    "test:coverage": "tsx --test --experimental-test-coverage \"src/**/*.test.ts\"",
-    "outbox": "tsx watch --env-file-if-exists=.env src/outbox-publisher.ts",
-    "outbox:start": "node --env-file-if-exists=.env dist/outbox-publisher.js"
-  },
-  "dependencies": {
-    "@fastify/jwt": "^10.2.2",
-    "argon2": "^0.45.1",
-    "fastify": "^5.2.1",
-    "ioredis": "^6.0.0",
-    "kafkajs": "^2.2.4",
-    "pg": "^8.23.0",
-    "pino": "^10.3.1",
-    "zod": "^4.4.3"
+    "test": "npm run test --workspaces --if-present",
+    "test:api": "newman run postman/tinder-backend.postman_collection.json -e postman/tinder-local.postman_environment.json",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

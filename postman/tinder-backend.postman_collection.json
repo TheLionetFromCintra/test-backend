@@ -1040,9 +1040,9 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
@@ -1090,9 +1090,9 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
@@ -1136,9 +1136,9 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
@@ -1179,9 +1179,9 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
@@ -1203,7 +1203,7 @@
           ]
         },
         {
-          "name": "Swipe on missing profile",
+          "name": "Swipe on unknown user (no cross-service check)",
           "request": {
             "method": "POST",
             "header": [
@@ -1222,15 +1222,15 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
               ]
             },
-            "description": "Несуществующий пользователь — 404 вместо ошибки внешнего ключа."
+            "description": "После распила swipe-сервис не проверяет существование пользователя: таблицы users и profiles живут в базе другого сервиса, а ходить туда синхронно — значит вернуть ту связность, ради ухода от которой сервисы и разделяли. Запрос принимается (201), ссылочную целостность между сервисами база больше не гарантирует. В обмен swipe-сервис продолжает работать, даже когда API лежит."
           },
           "event": [
             {
@@ -1238,8 +1238,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 404', () => pm.response.to.have.status(404));",
-                  "pm.test('код PROFILE_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('PROFILE_NOT_FOUND'));"
+                  "pm.test('status 201 — межсервисной проверки больше нет', () => pm.response.to.have.status(201));",
+                  "pm.test('совпадения, разумеется, нет', () => pm.expect(pm.response.json().matched).to.be.false);"
                 ]
               }
             }
@@ -1265,9 +1265,9 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/swipes",
+              "raw": "{{swipeUrl}}/swipes",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "swipes"
@@ -1294,9 +1294,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/matches",
+              "raw": "{{swipeUrl}}/matches",
               "host": [
-                "{{baseUrl}}"
+                "{{swipeUrl}}"
               ],
               "path": [
                 "matches"
@@ -1316,7 +1316,10 @@
                   "pm.test('Bob в списке матчей', () => {",
                   "  pm.expect(matches.map((m) => m.userId)).to.include(pm.environment.get('bobId'));",
                   "});",
-                  "pm.test('у матча есть время', () => pm.expect(matches[0].matchedAt).to.be.a('string'));"
+                  "pm.test('матч отдаётся только id и временем — профиль в другом сервисе', () => {",
+                  "  pm.expect(matches[0]).to.have.property('matchedAt');",
+                  "  pm.expect(matches[0]).to.not.have.property('displayName');",
+                  "});"
                 ]
               }
             }
@@ -1357,7 +1360,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "description": "Колода фильтрует по локальной проекции swiped_profiles, которую наполняет консьюмер события swipe-recorded. Проекция обновляется асинхронно, поэтому между свайпом и исчезновением карточки проходит доля секунды."
         }
       ]
     },
