@@ -1,5 +1,6 @@
 import { TOPIC_MATCH_CREATED } from '@tinder/shared';
 import { type MatchCreatedEvent, matchCreatedEventSchema } from '@tinder/shared';
+import { createDlqPublisher } from '@tinder/shared';
 import { createLogger } from '@tinder/shared';
 import { isPermanentDataError } from '@tinder/shared';
 import { onShutdown } from '@tinder/shared';
@@ -12,6 +13,7 @@ import { insertNotification } from './notification.repository.js';
 const log = createLogger('notification-worker');
 
 const consumer = kafka.consumer({ groupId: env.kafkaGroupId });
+const dlq = createDlqPublisher(kafka);
 
 // Заглушка вместо APNs/FCM.
 const sendPush = (userId: string, title: string): void => {
@@ -36,6 +38,7 @@ const handleMatchCreated = async (event: MatchCreatedEvent): Promise<void> => {
 };
 
 const run = async (): Promise<void> => {
+  await dlq.start();
   await consumer.connect();
   await consumer.subscribe({ topic: TOPIC_MATCH_CREATED, fromBeginning: true });
 
@@ -47,14 +50,21 @@ const run = async (): Promise<void> => {
         return;
       }
 
+      const raw = message.value.toString();
       const context = { partition, offset: message.offset };
-      const parsed = matchCreatedEventSchema.safeParse(
-        JSON.parse(message.value.toString()) as unknown,
-      );
+      const failed = {
+        topic: TOPIC_MATCH_CREATED,
+        partition,
+        offset: message.offset,
+        key: message.key?.toString() ?? null,
+        value: raw,
+      };
+      const parsed = matchCreatedEventSchema.safeParse(JSON.parse(raw) as unknown);
 
       // Иначе неразбираемое сообщение навсегда заблокирует партицию.
       if (!parsed.success) {
-        log.error({ ...context, issues: parsed.error.issues }, 'malformed event skipped');
+        await dlq.send(failed, `malformed event: ${parsed.error.message}`);
+        log.error({ ...context, issues: parsed.error.issues }, 'malformed event sent to dlq');
 
         return;
       }
@@ -69,12 +79,16 @@ const run = async (): Promise<void> => {
           throw error;
         }
 
-        log.error({ ...context, matchId: parsed.data.matchId, error }, 'poison message skipped');
+        await dlq.send(failed, error instanceof Error ? error.message : String(error));
+        log.error(
+          { ...context, matchId: parsed.data.matchId, error },
+          'poison message sent to dlq',
+        );
       }
     },
   });
 };
 
-onShutdown(log, () => Promise.all([consumer.disconnect(), closeDb()]));
+onShutdown(log, () => Promise.all([consumer.disconnect(), dlq.stop(), closeDb()]));
 
 await run();

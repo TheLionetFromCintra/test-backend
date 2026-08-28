@@ -3,6 +3,12 @@ export { isProduction, optional, required } from './env.js';
 export { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.js';
 export { createKafka, TOPIC_MATCH_CREATED, TOPIC_SWIPE_RECORDED } from './kafka/client.js';
 export {
+  createDlqPublisher,
+  type DlqPublisher,
+  dlqTopic,
+  type FailedMessage,
+} from './kafka/dlq.js';
+export {
   type MatchCreatedEvent,
   matchCreatedEventSchema,
   type SwipeRecordedEvent,

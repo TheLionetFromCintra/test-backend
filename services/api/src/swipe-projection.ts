@@ -1,4 +1,5 @@
 import {
+  createDlqPublisher,
   isPermanentDataError,
   swipeRecordedEventSchema,
   TOPIC_SWIPE_RECORDED,
@@ -10,24 +11,33 @@ import { invalidateDeck } from './modules/deck/deck.cache.js';
 import { rememberSwipe } from './modules/deck/swiped.repository.js';
 
 const consumer = kafka.consumer({ groupId: 'api-swipe-projection' });
+const dlq = createDlqPublisher(kafka);
 
 // Локальная копия свайпов: своей таблицы swipes у API нет.
 export const startSwipeProjection = async (log: Logger): Promise<void> => {
+  await dlq.start();
   await consumer.connect();
   await consumer.subscribe({ topic: TOPIC_SWIPE_RECORDED, fromBeginning: true });
 
   await consumer.run({
-    eachMessage: async ({ message }) => {
+    eachMessage: async ({ message, partition }) => {
       if (!message.value) {
         return;
       }
 
-      const parsed = swipeRecordedEventSchema.safeParse(
-        JSON.parse(message.value.toString()) as unknown,
-      );
+      const raw = message.value.toString();
+      const failed = {
+        topic: TOPIC_SWIPE_RECORDED,
+        partition,
+        offset: message.offset,
+        key: message.key?.toString() ?? null,
+        value: raw,
+      };
+      const parsed = swipeRecordedEventSchema.safeParse(JSON.parse(raw) as unknown);
 
       if (!parsed.success) {
-        log.error({ issues: parsed.error.issues }, 'malformed swipe event skipped');
+        await dlq.send(failed, `malformed event: ${parsed.error.message}`);
+        log.error({ issues: parsed.error.issues }, 'malformed swipe event sent to dlq');
 
         return;
       }
@@ -42,7 +52,8 @@ export const startSwipeProjection = async (log: Logger): Promise<void> => {
           throw error;
         }
 
-        log.error({ viewerId, targetId, error }, 'poison swipe event skipped');
+        await dlq.send(failed, error instanceof Error ? error.message : String(error));
+        log.error({ viewerId, targetId, error }, 'poison swipe event sent to dlq');
       }
     },
   });
@@ -51,5 +62,5 @@ export const startSwipeProjection = async (log: Logger): Promise<void> => {
 };
 
 export const stopSwipeProjection = async (): Promise<void> => {
-  await consumer.disconnect();
+  await Promise.all([consumer.disconnect(), dlq.stop()]);
 };
