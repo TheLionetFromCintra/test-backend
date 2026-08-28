@@ -1,3 +1,5 @@
+import type pg from 'pg';
+
 import { query } from '../../db.js';
 
 export interface UserRow {
@@ -39,4 +41,64 @@ export const findUserById = async (id: string): Promise<UserRow | null> => {
   );
 
   return result.rows[0] ?? null;
+};
+
+export interface RefreshTokenRow {
+  id: string;
+  user_id: string;
+  expires_at: Date;
+  revoked_at: Date | null;
+  replaced_by: string | null;
+}
+
+export const insertRefreshToken = async (
+  client: pg.PoolClient,
+  userId: string,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<string> => {
+  const result = await client.query<{ id: string }>(
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+     VALUES ($1, $2, $3)
+     RETURNING id`,
+    [userId, tokenHash, expiresAt],
+  );
+
+  const row = result.rows[0];
+
+  if (!row) {
+    throw new Error('Refresh token insert returned no rows');
+  }
+
+  return row.id;
+};
+
+export const findRefreshToken = async (tokenHash: string): Promise<RefreshTokenRow | null> => {
+  const result = await query<RefreshTokenRow>(
+    `SELECT id, user_id, expires_at, revoked_at, replaced_by FROM refresh_tokens WHERE token_hash = $1`,
+    [tokenHash],
+  );
+
+  return result.rows[0] ?? null;
+};
+
+export const revokeRefreshToken = async (
+  client: pg.PoolClient,
+  id: string,
+  replacedBy: string | null,
+): Promise<void> => {
+  await client.query(
+    `UPDATE refresh_tokens SET revoked_at = now(), replaced_by = $2 WHERE id = $1`,
+    [id, replacedBy],
+  );
+};
+
+export const revokeAllUserTokens = async (userId: string): Promise<number> => {
+  const result = await query(
+    `UPDATE refresh_tokens SET revoked_at = now()
+     WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
+  );
+
+  return result.rowCount ?? 0;
 };

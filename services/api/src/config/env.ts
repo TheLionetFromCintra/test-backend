@@ -9,6 +9,8 @@ export const env = {
   rateLimitMax: Number(optional('API_RATE_LIMIT_MAX', '300')),
   authRateLimitMax: Number(optional('AUTH_RATE_LIMIT_MAX', '10')),
   authRateLimitWindow: optional('AUTH_RATE_LIMIT_WINDOW', '15 minutes'),
+  refreshRateLimitMax: Number(optional('REFRESH_RATE_LIMIT_MAX', '60')),
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '15m'),
+  refreshTokenTtlDays: Number(optional('REFRESH_TOKEN_TTL_DAYS', '30')),
 } as const;
