@@ -73,6 +73,22 @@ npm run worker
 docker exec tinder-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic swipe-recorded --partitions 3 --replication-factor 1
 ```
 
+## Лимиты запросов
+
+Счётчики живут в Redis, поэтому лимит общий для всех инстансов сервиса. Ключ —
+пара «IP + владелец токена»: только по IP душило бы всех за одним NAT, только по
+токену обходилось бы выпуском нового.
+
+| Что | Лимит по умолчанию | Переменная |
+|---|---|---|
+| Любой запрос к API | 300 / мин | `API_RATE_LIMIT_MAX` |
+| `/auth/login`, `/auth/register` | 10 / 15 мин | `AUTH_RATE_LIMIT_MAX` |
+| Любой запрос к swipe | 300 / мин | `SWIPE_RATE_LIMIT_MAX` |
+| `POST /swipes` | 120 / мин | `SWIPE_ENDPOINT_RATE_LIMIT_MAX` |
+
+При превышении — `429` с телом `{ error: { code: "RATE_LIMITED" } }` и заголовком
+`retry-after`.
+
 ## Тестовые данные
 
 ```bash

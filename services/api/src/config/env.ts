@@ -6,6 +6,9 @@ export const env = {
   databaseUrl: required('API_DATABASE_URL'),
   redisUrl: required('REDIS_URL'),
   kafkaBrokers: required('KAFKA_BROKERS').split(','),
+  rateLimitMax: Number(optional('API_RATE_LIMIT_MAX', '300')),
+  authRateLimitMax: Number(optional('AUTH_RATE_LIMIT_MAX', '10')),
+  authRateLimitWindow: optional('AUTH_RATE_LIMIT_WINDOW', '15 minutes'),
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '15m'),
 } as const;

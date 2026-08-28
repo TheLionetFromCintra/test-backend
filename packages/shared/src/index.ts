@@ -10,4 +10,5 @@ export {
 } from './kafka/events.js';
 export { createLogger, loggerOptions } from './logger.js';
 export { isPermanentDataError } from './pg-errors.js';
+export { rateLimitError, rateLimitKey } from './rate-limit.js';
 export { onShutdown } from './shutdown.js';

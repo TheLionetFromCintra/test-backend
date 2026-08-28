@@ -1,19 +1,31 @@
 import fastifyJwt from '@fastify/jwt';
-import { HttpError, loggerOptions } from '@tinder/shared';
+import rateLimit from '@fastify/rate-limit';
+import { HttpError, loggerOptions, rateLimitError, rateLimitKey } from '@tinder/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 
 import { env } from './config/env.js';
 import { closeDb, query } from './db.js';
 import { swipeRoutes } from './modules/swipe/swipe.routes.js';
+import { closeRedis, redis } from './redis.js';
 
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('swipe') });
 
+  await app.register(rateLimit, {
+    global: true,
+    max: env.rateLimitMax,
+    timeWindow: '1 minute',
+    redis,
+    nameSpace: 'rl:swipe:',
+    keyGenerator: rateLimitKey,
+    errorResponseBuilder: rateLimitError,
+  });
+
   await app.register(fastifyJwt, { secret: env.jwtSecret });
 
   app.addHook('onClose', async () => {
-    await closeDb();
+    await Promise.all([closeDb(), closeRedis()]);
   });
 
   app.setErrorHandler((error, request, reply) => {

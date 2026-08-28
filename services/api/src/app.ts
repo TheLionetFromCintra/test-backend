@@ -1,6 +1,6 @@
 import fastifyJwt from '@fastify/jwt';
-import { HttpError } from '@tinder/shared';
-import { loggerOptions } from '@tinder/shared';
+import rateLimit from '@fastify/rate-limit';
+import { HttpError, loggerOptions, rateLimitError, rateLimitKey } from '@tinder/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 
@@ -15,6 +15,18 @@ import { startSwipeProjection, stopSwipeProjection } from './swipe-projection.js
 
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({ logger: loggerOptions('api') });
+
+  // Счётчики в Redis, а не в памяти: иначе каждый инстанс считает свой лимит,
+  // и при трёх инстансах реальный порог втрое выше заявленного.
+  await app.register(rateLimit, {
+    global: true,
+    max: env.rateLimitMax,
+    timeWindow: '1 minute',
+    redis,
+    nameSpace: 'rl:api:',
+    keyGenerator: rateLimitKey,
+    errorResponseBuilder: rateLimitError,
+  });
 
   await app.register(fastifyJwt, {
     secret: env.jwtSecret,
