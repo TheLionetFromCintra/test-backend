@@ -4,6 +4,7 @@ import { badRequest, conflict, notFound } from '@tinder/shared';
 import sharp from 'sharp';
 
 import { env } from '../../config/env.js';
+import { withTransaction } from '../../db.js';
 import { deleteObject, putObject, signedUrl } from '../../storage.js';
 import {
   countPhotos,
@@ -104,6 +105,10 @@ export const removePhoto = async (userId: string, id: string): Promise<void> => 
     throw notFound('PHOTO_NOT_FOUND', 'Photo not found');
   }
 
-  await deletePhoto(userId, id);
-  await deleteObject(row.storage_key);
+  // Объект удаляем внутри транзакции: если хранилище недоступно, строка останется
+  // на месте и удаление можно повторить, а не пропадёт вместе с недоступным файлом.
+  await withTransaction(async (client) => {
+    await deletePhoto(client, userId, id);
+    await deleteObject(row.storage_key);
+  });
 };

@@ -1,3 +1,5 @@
+import type pg from 'pg';
+
 import { query, withTransaction } from '../../db.js';
 
 export interface PhotoRow {
@@ -79,8 +81,12 @@ export const findPhotoByKey = async (id: string): Promise<PhotoRow | null> => {
   return result.rows[0] ?? null;
 };
 
-export const deletePhoto = async (userId: string, id: string): Promise<void> => {
-  await query(`DELETE FROM profile_photos WHERE user_id = $1 AND id = $2`, [userId, id]);
+export const deletePhoto = async (
+  client: pg.PoolClient,
+  userId: string,
+  id: string,
+): Promise<void> => {
+  await client.query(`DELETE FROM profile_photos WHERE user_id = $1 AND id = $2`, [userId, id]);
 };
 
 export const findCoverPhotos = async (
