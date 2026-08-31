@@ -11,6 +11,7 @@ import {
   resetDatabase,
   type TestUser,
 } from '../../test-support/harness.js';
+import { insertPhoto, type PhotoRow } from './photo.repository.js';
 
 const makeImage = async (width: number, height: number): Promise<Buffer> =>
   sharp({ create: { width, height, channels: 3, background: '#4488cc' } })
@@ -100,6 +101,18 @@ describe('photos', () => {
 
     assert.equal(codes.filter((code) => code === 201).length, 6);
     assert.equal(codes.filter((code) => code === 409).length, 2);
+  });
+
+  it('потолок позиций задаётся конфигом, а не схемой', async () => {
+    const rows: (PhotoRow | null)[] = [];
+
+    // Схема раньше жёстко ограничивала позицию диапазоном 0..5.
+    for (let i = 0; i < 7; i += 1) {
+      rows.push(await insertPhoto(user.id, `${user.id}/${String(i)}.webp`, 8, 10, 10, 100));
+    }
+
+    assert.equal(rows.at(-1)?.position, 6);
+    assert.equal(await insertPhoto(user.id, `${user.id}/x.webp`, 2, 10, 10, 100), null);
   });
 
   it('удаляет фото и освобождает позицию', async () => {

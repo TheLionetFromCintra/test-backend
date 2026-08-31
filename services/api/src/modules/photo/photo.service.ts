@@ -78,6 +78,7 @@ export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> 
   const row = await insertPhoto(
     userId,
     key,
+    env.maxPhotosPerUser,
     resized.info.width,
     resized.info.height,
     resized.info.size,

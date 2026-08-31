@@ -25,6 +25,7 @@ export const countPhotos = async (userId: string): Promise<number> => {
 export const insertPhoto = async (
   userId: string,
   storageKey: string,
+  maxPhotos: number,
   width: number,
   height: number,
   bytes: number,
@@ -34,15 +35,15 @@ export const insertPhoto = async (
 
     const result = await client.query<PhotoRow>(
       `INSERT INTO profile_photos (user_id, storage_key, position, width, height, bytes)
-       SELECT $1, $2, free.position, $3, $4, $5
+       SELECT $1, $2, free.position, $4, $5, $6
        FROM (
          SELECT min(slot) AS position
-         FROM generate_series(0, 5) AS slot
+         FROM generate_series(0, $3::int - 1) AS slot
          WHERE slot NOT IN (SELECT position FROM profile_photos WHERE user_id = $1)
        ) free
        WHERE free.position IS NOT NULL
        RETURNING id, user_id, storage_key, position, width, height, created_at`,
-      [userId, storageKey, width, height, bytes],
+      [userId, storageKey, maxPhotos, width, height, bytes],
     );
 
     return result.rows[0] ?? null;
