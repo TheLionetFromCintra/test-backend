@@ -12,7 +12,6 @@ import {
   findPhotoByKey,
   findPhotos,
   insertPhoto,
-  nextPosition,
   type PhotoRow,
 } from './photo.repository.js';
 
@@ -53,6 +52,7 @@ export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> 
     throw badRequest('EMPTY_FILE', 'Uploaded file is empty');
   }
 
+  // Ранний отказ, чтобы не жать зря картинку; настоящий лимит держит insertPhoto.
   if ((await countPhotos(userId)) >= env.maxPhotosPerUser) {
     throw conflict('PHOTO_LIMIT_REACHED', `At most ${String(env.maxPhotosPerUser)} photos allowed`);
   }
@@ -78,11 +78,17 @@ export const uploadPhoto = async (userId: string, file: Buffer): Promise<Photo> 
   const row = await insertPhoto(
     userId,
     key,
-    await nextPosition(userId),
     resized.info.width,
     resized.info.height,
     resized.info.size,
   );
+
+  if (!row) {
+    // Параллельная загрузка успела занять последнюю позицию — объект уже не нужен.
+    await deleteObject(key).catch(() => undefined);
+
+    throw conflict('PHOTO_LIMIT_REACHED', `At most ${String(env.maxPhotosPerUser)} photos allowed`);
+  }
 
   return toPhoto(row);
 };

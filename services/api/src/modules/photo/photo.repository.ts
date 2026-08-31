@@ -1,4 +1,4 @@
-import { query } from '../../db.js';
+import { query, withTransaction } from '../../db.js';
 
 export interface PhotoRow {
   id: string;
@@ -19,39 +19,34 @@ export const countPhotos = async (userId: string): Promise<number> => {
   return Number(result.rows[0]?.count ?? 0);
 };
 
-export const nextPosition = async (userId: string): Promise<number> => {
-  const result = await query<{ position: number | null }>(
-    `SELECT min(gap) AS position FROM generate_series(0, 5) AS gap
-     WHERE gap NOT IN (SELECT position FROM profile_photos WHERE user_id = $1)`,
-    [userId],
-  );
-
-  return result.rows[0]?.position ?? 0;
-};
-
+// Свободная позиция ищется и занимается одним запросом под блокировкой строки
+// пользователя: тремя отдельными запросами параллельные загрузки берут одну и ту
+// же позицию и падают на UNIQUE (user_id, position). Null — свободных не осталось.
 export const insertPhoto = async (
   userId: string,
   storageKey: string,
-  position: number,
   width: number,
   height: number,
   bytes: number,
-): Promise<PhotoRow> => {
-  const result = await query<PhotoRow>(
-    `INSERT INTO profile_photos (user_id, storage_key, position, width, height, bytes)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, user_id, storage_key, position, width, height, created_at`,
-    [userId, storageKey, position, width, height, bytes],
-  );
+): Promise<PhotoRow | null> =>
+  withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
 
-  const row = result.rows[0];
+    const result = await client.query<PhotoRow>(
+      `INSERT INTO profile_photos (user_id, storage_key, position, width, height, bytes)
+       SELECT $1, $2, free.position, $3, $4, $5
+       FROM (
+         SELECT min(slot) AS position
+         FROM generate_series(0, 5) AS slot
+         WHERE slot NOT IN (SELECT position FROM profile_photos WHERE user_id = $1)
+       ) free
+       WHERE free.position IS NOT NULL
+       RETURNING id, user_id, storage_key, position, width, height, created_at`,
+      [userId, storageKey, width, height, bytes],
+    );
 
-  if (!row) {
-    throw new Error('Photo insert returned no rows');
-  }
-
-  return row;
-};
+    return result.rows[0] ?? null;
+  });
 
 export const findPhotos = async (userId: string): Promise<PhotoRow[]> => {
   const result = await query<PhotoRow>(

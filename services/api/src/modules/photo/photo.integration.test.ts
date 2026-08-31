@@ -93,6 +93,15 @@ describe('photos', () => {
     assert.equal(extra.json<{ error: { code: string } }>().error.code, 'PHOTO_LIMIT_REACHED');
   });
 
+  it('параллельные загрузки не дерутся за позицию и держат лимит', async () => {
+    const image = await makeImage(200, 200);
+    const responses = await Promise.all(Array.from({ length: 8 }, () => upload(app, user, image)));
+    const codes = responses.map((response) => response.statusCode);
+
+    assert.equal(codes.filter((code) => code === 201).length, 6);
+    assert.equal(codes.filter((code) => code === 409).length, 2);
+  });
+
   it('удаляет фото и освобождает позицию', async () => {
     const first = await upload(app, user, await makeImage(200, 200));
     const { photo } = first.json<{ photo: { id: string; position: number } }>();
