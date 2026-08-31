@@ -5,17 +5,16 @@ import { HttpError } from './errors.js';
 // Пара «IP + владелец токена»: по одному IP сидит целый NAT, а токен перевыпускается.
 export const rateLimitKey = (request: FastifyRequest): string => {
   const header = request.headers.authorization;
-  const token = header?.startsWith('Bearer ') ? header.slice(7) : null;
-  const payload = token?.split('.')[1];
 
-  if (!payload) {
+  if (!header?.startsWith('Bearer ')) {
     return request.ip;
   }
 
   try {
-    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: unknown };
+    // Подпись обязательна: по неподписанному payload любой sub давал бы новое ведро.
+    const { sub } = request.server.jwt.verify<{ sub: string }>(header.slice(7));
 
-    return typeof decoded.sub === 'string' ? `${request.ip}:${decoded.sub}` : request.ip;
+    return `${request.ip}:${sub}`;
   } catch {
     return request.ip;
   }

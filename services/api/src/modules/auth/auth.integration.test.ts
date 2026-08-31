@@ -128,6 +128,27 @@ describe('auth', () => {
     assert.equal(alive.statusCode, 200);
   });
 
+  it('не даёт обойти лимит логина подделанным токеном', async () => {
+    // Payload без подписи: раньше каждый sub получал собственное ведро счётчика.
+    const forged = (sub: string): string =>
+      `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
+
+    const codes: number[] = [];
+
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: { authorization: `Bearer ${forged(`attacker-${String(attempt)}`)}` },
+        payload: { email: 'ghost@mail.ru', password: 'superpass123' },
+      });
+
+      codes.push(response.statusCode);
+    }
+
+    assert.ok(codes.includes(429));
+  });
+
   it('не пускает в /auth/me без токена', async () => {
     const response = await app.inject({ method: 'GET', url: '/auth/me' });
 
