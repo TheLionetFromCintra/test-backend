@@ -52,7 +52,7 @@ describe('outbox', () => {
     assert.equal((await claimBatch(10, 60, 5)).length, 1);
   });
 
-  it('временный сбой не приближает строку к парковке', async () => {
+  it('отказ без известного виноватого не трогает ни попытки, ни ошибку', async () => {
     await enqueue('a');
 
     const [row] = await claimBatch(10, 60, 5);
@@ -61,11 +61,16 @@ describe('outbox', () => {
 
     await releaseFailed([row.id], 'kafka недоступна', false);
 
-    const stored = await query<{ attempts: number }>('SELECT attempts FROM outbox WHERE id = $1', [
-      row.id,
-    ]);
+    const stored = (
+      await query<{ attempts: number; last_error: string | null }>(
+        'SELECT attempts, last_error FROM outbox WHERE id = $1',
+        [row.id],
+      )
+    ).rows[0];
 
-    assert.equal(stored.rows[0]?.attempts, 0);
+    assert.ok(stored);
+    assert.equal(stored.attempts, 0);
+    assert.equal(stored.last_error, null);
   });
 
   it('исчерпавшая попытки строка паркуется и не держит очередь', async () => {

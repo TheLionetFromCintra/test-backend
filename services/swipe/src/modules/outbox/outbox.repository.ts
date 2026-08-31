@@ -51,20 +51,20 @@ export const markPublished = async (ids: string[]): Promise<void> => {
   await query(`UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])`, [ids]);
 };
 
-// Временный сбой не приближает строку к парковке: Kafka вернётся и всё уедет.
+// blame — виноватый известен: только тогда строка тратит попытку и получает ошибку.
 export const releaseFailed = async (
   ids: string[],
   error: string,
-  permanent: boolean,
+  blame: boolean,
 ): Promise<{ id: string; attempts: number }[]> => {
   const result = await query<{ id: string; attempts: number }>(
     `UPDATE outbox
      SET attempts = attempts + CASE WHEN $3 THEN 1 ELSE 0 END,
-         last_error = $2,
+         last_error = CASE WHEN $3 THEN $2 ELSE last_error END,
          claimed_at = NULL
      WHERE id = ANY($1::bigint[])
      RETURNING id, attempts`,
-    [ids, error.slice(0, 500), permanent],
+    [ids, error.slice(0, 500), blame],
   );
 
   return result.rows;

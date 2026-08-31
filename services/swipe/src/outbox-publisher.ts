@@ -51,10 +51,11 @@ const publishOnce = async (): Promise<number> => {
     );
   } catch (error) {
     const permanent = isPermanent(error);
+    // В упавшем батче виноватого не видно — вешаем отказ только на одиночную строку.
     const released = await releaseFailed(
       ids,
       error instanceof Error ? error.message : String(error),
-      permanent,
+      permanent && rows.length === 1,
     );
     const parked = released.filter((row) => row.attempts >= MAX_ATTEMPTS).map((row) => row.id);
 
