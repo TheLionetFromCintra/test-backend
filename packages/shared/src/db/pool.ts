@@ -1,5 +1,7 @@
 import pg from 'pg';
 
+export type PoolErrorHandler = (error: Error) => void;
+
 export interface Db {
   pool: pg.Pool;
   query: <T extends pg.QueryResultRow>(
@@ -10,12 +12,22 @@ export interface Db {
   close: () => Promise<void>;
 }
 
-export const createDb = (connectionString: string, max = 10): Db => {
+export interface DbOptions {
+  max?: number;
+  onError?: PoolErrorHandler;
+}
+
+export const createDb = (connectionString: string, { max = 10, onError }: DbOptions = {}): Db => {
   const pool = new pg.Pool({
     connectionString,
     max,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+  });
+
+  // Без слушателя обрыв простаивающего соединения роняет процесс целиком.
+  pool.on('error', (error) => {
+    onError?.(error);
   });
 
   const query = async <T extends pg.QueryResultRow>(

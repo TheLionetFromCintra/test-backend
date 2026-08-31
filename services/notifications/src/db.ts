@@ -1,5 +1,11 @@
-import { createDb } from '@tinder/shared';
+import { createDb, createLogger } from '@tinder/shared';
 
 import { env } from './config/env.js';
 
-export const { query, close: closeDb } = createDb(env.databaseUrl);
+const log = createLogger('db');
+
+export const { query, close: closeDb } = createDb(env.databaseUrl, {
+  onError: (error) => {
+    log.error(error, 'idle client error');
+  },
+});
