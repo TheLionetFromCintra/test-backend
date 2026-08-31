@@ -1,6 +1,7 @@
 import {
   createDlqPublisher,
   isPermanentDataError,
+  parseEvent,
   swipeRecordedEventSchema,
   TOPIC_SWIPE_RECORDED,
 } from '@tinder/shared';
@@ -33,11 +34,11 @@ export const startSwipeProjection = async (log: Logger): Promise<void> => {
         key: message.key?.toString() ?? null,
         value: raw,
       };
-      const parsed = swipeRecordedEventSchema.safeParse(JSON.parse(raw) as unknown);
+      const parsed = parseEvent(swipeRecordedEventSchema, raw);
 
-      if (!parsed.success) {
-        await dlq.send(failed, `malformed event: ${parsed.error.message}`);
-        log.error({ issues: parsed.error.issues }, 'malformed swipe event sent to dlq');
+      if (!parsed.ok) {
+        await dlq.send(failed, parsed.reason);
+        log.error({ issues: parsed.issues }, 'malformed swipe event sent to dlq');
 
         return;
       }

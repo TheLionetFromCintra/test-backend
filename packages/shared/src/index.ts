@@ -9,8 +9,10 @@ export {
   type FailedMessage,
 } from './kafka/dlq.js';
 export {
+  type EventParseResult,
   type MatchCreatedEvent,
   matchCreatedEventSchema,
+  parseEvent,
   type SwipeRecordedEvent,
   swipeRecordedEventSchema,
 } from './kafka/events.js';

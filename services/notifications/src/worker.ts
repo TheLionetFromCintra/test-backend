@@ -1,5 +1,5 @@
 import { TOPIC_MATCH_CREATED } from '@tinder/shared';
-import { type MatchCreatedEvent, matchCreatedEventSchema } from '@tinder/shared';
+import { type MatchCreatedEvent, matchCreatedEventSchema, parseEvent } from '@tinder/shared';
 import { createDlqPublisher } from '@tinder/shared';
 import { createLogger } from '@tinder/shared';
 import { isPermanentDataError } from '@tinder/shared';
@@ -59,12 +59,12 @@ const run = async (): Promise<void> => {
         key: message.key?.toString() ?? null,
         value: raw,
       };
-      const parsed = matchCreatedEventSchema.safeParse(JSON.parse(raw) as unknown);
+      const parsed = parseEvent(matchCreatedEventSchema, raw);
 
       // Иначе неразбираемое сообщение навсегда заблокирует партицию.
-      if (!parsed.success) {
-        await dlq.send(failed, `malformed event: ${parsed.error.message}`);
-        log.error({ ...context, issues: parsed.error.issues }, 'malformed event sent to dlq');
+      if (!parsed.ok) {
+        await dlq.send(failed, parsed.reason);
+        log.error({ ...context, issues: parsed.issues }, 'malformed event sent to dlq');
 
         return;
       }
