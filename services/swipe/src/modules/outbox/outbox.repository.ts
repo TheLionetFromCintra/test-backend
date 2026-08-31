@@ -1,5 +1,7 @@
 import type pg from 'pg';
 
+import { query } from '../../db.js';
+
 export interface OutboxRow {
   id: string;
   topic: string;
@@ -20,34 +22,37 @@ export const enqueueEvent = async (
   ]);
 };
 
-export const lockUnpublishedBatch = async (
-  client: pg.PoolClient,
-  limit: number,
-): Promise<OutboxRow[]> => {
-  const result = await client.query<OutboxRow>(
-    `SELECT id, topic, message_key, payload
-     FROM outbox
-     WHERE published_at IS NULL
-     ORDER BY id
-     LIMIT $1
-     FOR UPDATE SKIP LOCKED`,
-    [limit],
+// Помечаем строки взятыми и сразу отпускаем транзакцию: отправка в Kafka идёт
+// уже без неё. Протухший захват возвращает строки в работу — публикатор мог
+// умереть между «взял» и «отправил».
+export const claimBatch = async (limit: number, leaseSeconds: number): Promise<OutboxRow[]> => {
+  const result = await query<OutboxRow>(
+    `UPDATE outbox SET claimed_at = now()
+     WHERE id IN (
+       SELECT id
+       FROM outbox
+       WHERE published_at IS NULL
+         AND (claimed_at IS NULL OR claimed_at < now() - make_interval(secs => $2))
+       ORDER BY id
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING id, topic, message_key, payload`,
+    [limit, leaseSeconds],
   );
 
   return result.rows;
 };
 
-export const markPublished = async (client: pg.PoolClient, ids: string[]): Promise<void> => {
-  await client.query(`UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])`, [ids]);
+export const markPublished = async (ids: string[]): Promise<void> => {
+  await query(`UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])`, [ids]);
 };
 
-export const markFailed = async (
-  client: pg.PoolClient,
-  ids: string[],
-  error: string,
-): Promise<void> => {
-  await client.query(
-    `UPDATE outbox SET attempts = attempts + 1, last_error = $2 WHERE id = ANY($1::bigint[])`,
+export const releaseFailed = async (ids: string[], error: string): Promise<void> => {
+  await query(
+    `UPDATE outbox
+     SET attempts = attempts + 1, last_error = $2, claimed_at = NULL
+     WHERE id = ANY($1::bigint[])`,
     [ids, error.slice(0, 500)],
   );
 };
