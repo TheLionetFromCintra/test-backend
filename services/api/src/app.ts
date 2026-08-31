@@ -100,7 +100,7 @@ export const buildApp = async ({
   });
 
   if (startConsumers) {
-    await startSwipeProjection(app.log);
+    startSwipeProjection(app.log);
   }
 
   const cleanupTimer = startConsumers ? startTokenCleanup(app.log) : null;

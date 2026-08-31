@@ -11,11 +11,15 @@ import { kafka } from './kafka.js';
 import { invalidateDeck } from './modules/deck/deck.cache.js';
 import { rememberSwipe } from './modules/deck/swiped.repository.js';
 
+const RETRY_DELAY_MS = 5_000;
+
 const consumer = kafka.consumer({ groupId: 'api-swipe-projection' });
 const dlq = createDlqPublisher(kafka);
 
+let stopped = false;
+
 // Локальная копия свайпов: своей таблицы swipes у API нет.
-export const startSwipeProjection = async (log: FastifyBaseLogger): Promise<void> => {
+const connect = async (log: FastifyBaseLogger): Promise<void> => {
   await dlq.start();
   await consumer.connect();
   await consumer.subscribe({ topic: TOPIC_SWIPE_RECORDED, fromBeginning: true });
@@ -62,6 +66,21 @@ export const startSwipeProjection = async (log: FastifyBaseLogger): Promise<void
   log.info({ topic: TOPIC_SWIPE_RECORDED }, 'swipe projection started');
 };
 
+// Не блокируем старт HTTP: эндпойнтам, которым Kafka не нужна, незачем её ждать.
+export const startSwipeProjection = (log: FastifyBaseLogger): void => {
+  void connect(log).catch((error: unknown) => {
+    log.error(error, 'swipe projection failed to start, retrying');
+
+    if (!stopped) {
+      setTimeout(() => {
+        startSwipeProjection(log);
+      }, RETRY_DELAY_MS).unref();
+    }
+  });
+};
+
 export const stopSwipeProjection = async (): Promise<void> => {
+  stopped = true;
+
   await Promise.all([consumer.disconnect(), dlq.stop()]);
 };
