@@ -84,6 +84,24 @@ describe('swipes', () => {
     assert.equal(topics.filter((topic) => topic === 'match-created').length, 1);
   });
 
+  it('в событие идёт время базы, а не приложения', async () => {
+    const alice = makeActor(app);
+    const bob = makeActor(app);
+
+    await swipe(app, alice, bob.id);
+
+    const row = (
+      await query<{ swiped_at: string; updated_at: Date }>(
+        `SELECT o.payload->>'swipedAt' AS swiped_at, s.updated_at
+         FROM outbox o, swipes s
+         WHERE o.topic = 'swipe-recorded'`,
+      )
+    ).rows[0];
+
+    assert.ok(row);
+    assert.equal(row.swiped_at, row.updated_at.toISOString());
+  });
+
   it('запрещает свайпать самого себя', async () => {
     const alice = makeActor(app);
 

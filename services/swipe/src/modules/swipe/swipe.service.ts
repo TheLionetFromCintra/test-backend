@@ -39,7 +39,7 @@ export const swipe = async (viewerId: string, input: SwipeInput): Promise<SwipeR
       viewerId,
       targetId: input.targetUserId,
       decision: input.decision,
-      swipedAt: new Date().toISOString(),
+      swipedAt: swipeRow.updated_at.toISOString(),
     });
 
     if (justMatched && swipeRow.matched_at) {

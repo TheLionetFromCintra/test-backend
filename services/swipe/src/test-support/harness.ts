@@ -4,11 +4,13 @@ import { type FastifyInstance } from 'fastify';
 
 import { buildApp } from '../app.js';
 import { query } from '../db.js';
+import { redis } from '../redis.js';
 
 export const createTestApp = async (): Promise<FastifyInstance> => buildApp();
 
 export const resetDatabase = async (): Promise<void> => {
   await query('TRUNCATE swipes, outbox');
+  await redis.flushdb();
 };
 
 export interface TestActor {
