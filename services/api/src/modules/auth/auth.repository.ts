@@ -82,6 +82,22 @@ export const findRefreshToken = async (tokenHash: string): Promise<RefreshTokenR
   return result.rows[0] ?? null;
 };
 
+// FOR UPDATE: параллельная ротация того же токена ждёт и увидит его уже заменённым.
+export const lockRefreshToken = async (
+  client: pg.PoolClient,
+  tokenHash: string,
+): Promise<RefreshTokenRow | null> => {
+  const result = await client.query<RefreshTokenRow>(
+    `SELECT id, user_id, expires_at, revoked_at, replaced_by
+     FROM refresh_tokens
+     WHERE token_hash = $1
+     FOR UPDATE`,
+    [tokenHash],
+  );
+
+  return result.rows[0] ?? null;
+};
+
 export const revokeRefreshToken = async (
   client: pg.PoolClient,
   id: string,

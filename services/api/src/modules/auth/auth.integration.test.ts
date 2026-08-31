@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { type FastifyInstance } from 'fastify';
 
+import { pool } from '../../db.js';
 import { createTestApp, registerUser, resetDatabase } from '../../test-support/harness.js';
 
 describe('auth', () => {
@@ -96,6 +97,35 @@ describe('auth', () => {
     });
 
     assert.equal(afterTheft.statusCode, 401);
+  });
+
+  it('параллельная ротация одного токена не выдаёт две валидные пары', async () => {
+    const user = await registerUser(app, 'race@mail.ru');
+
+    // На холодном пуле второй запрос проигрывает гонку установке соединения
+    // и читает токен уже заменённым — прогрев делает гонку настоящей.
+    const warm = await Promise.all([1, 2, 3, 4].map(() => pool.connect()));
+
+    for (const client of warm) {
+      client.release();
+    }
+
+    const refresh = (): ReturnType<FastifyInstance['inject']> =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/refresh',
+        payload: { refreshToken: user.refreshToken },
+      });
+
+    const [first, second] = await Promise.all([refresh(), refresh()]);
+    const codes = [first.statusCode, second.statusCode];
+
+    assert.ok(codes.includes(200));
+    assert.ok(codes.includes(401));
+
+    const rejected = first.statusCode === 401 ? first : second;
+
+    assert.equal(rejected.json<{ error: { code: string } }>().error.code, 'REFRESH_TOKEN_REUSED');
   });
 
   it('logout гасит только свою сессию', async () => {
