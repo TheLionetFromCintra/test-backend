@@ -22,6 +22,17 @@ let cleanupTimer: NodeJS.Timeout | null = null;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Несёт id наружу: отметить строки провалившимися можно только после отката транзакции.
+class PublishFailed extends Error {
+  constructor(
+    readonly ids: string[],
+    readonly reason: string,
+  ) {
+    super(reason);
+    this.name = 'PublishFailed';
+  }
+}
+
 const publishOnce = async (): Promise<number> =>
   withTransaction(async (client) => {
     const rows = await lockUnpublishedBatch(client, BATCH_SIZE);
@@ -41,9 +52,7 @@ const publishOnce = async (): Promise<number> =>
         })),
       );
     } catch (error) {
-      await markFailed(client, ids, error instanceof Error ? error.message : String(error));
-
-      throw error;
+      throw new PublishFailed(ids, error instanceof Error ? error.message : String(error));
     }
 
     await markPublished(client, ids);
@@ -51,6 +60,14 @@ const publishOnce = async (): Promise<number> =>
 
     return rows.length;
   });
+
+const recordFailure = async (failure: PublishFailed): Promise<void> => {
+  try {
+    await withTransaction((client) => markFailed(client, failure.ids, failure.reason));
+  } catch (error) {
+    log.error(error, 'attempt counter not updated');
+  }
+};
 
 const cleanupOnce = async (): Promise<number> => {
   let total = 0;
@@ -101,6 +118,10 @@ const run = async (): Promise<void> => {
         await sleep(IDLE_DELAY_MS);
       }
     } catch (error) {
+      if (error instanceof PublishFailed) {
+        await recordFailure(error);
+      }
+
       log.error(error, 'publish failed, retrying');
       await sleep(IDLE_DELAY_MS * 4);
     }
