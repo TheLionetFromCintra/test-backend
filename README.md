@@ -268,11 +268,14 @@ npm run demo:race
 packages/shared/          общий код и контракты событий
 services/
   api/
-    migrations/           users, profiles, notifications, swiped_profiles
+    migrations/           users, profiles, refresh_tokens, notifications,
+                          swiped_profiles, profile_photos
     src/
       server.ts           точка входа
+      storage.ts          клиент S3 для фото
       swipe-projection.ts консьюмер swipe-recorded
-      modules/            auth, profile, deck, notification
+      token-cleanup.ts    чистка просроченных refresh-токенов
+      modules/            auth, profile, photo, deck, notification
   swipe/
     migrations/           swipes, outbox
     src/
