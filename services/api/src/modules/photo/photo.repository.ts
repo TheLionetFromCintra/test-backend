@@ -59,7 +59,7 @@ export const findPhotos = async (userId: string): Promise<PhotoRow[]> => {
   return result.rows;
 };
 
-export const findPhotoById = async (userId: string, id: string): Promise<PhotoRow | null> => {
+export const findOwnPhoto = async (userId: string, id: string): Promise<PhotoRow | null> => {
   const result = await query<PhotoRow>(
     `SELECT id, user_id, storage_key, position, width, height, created_at
      FROM profile_photos WHERE user_id = $1 AND id = $2`,
@@ -69,7 +69,7 @@ export const findPhotoById = async (userId: string, id: string): Promise<PhotoRo
   return result.rows[0] ?? null;
 };
 
-export const findPhotoByKey = async (id: string): Promise<PhotoRow | null> => {
+export const findPhoto = async (id: string): Promise<PhotoRow | null> => {
   const result = await query<PhotoRow>(
     `SELECT id, user_id, storage_key, position, width, height, created_at
      FROM profile_photos WHERE id = $1`,

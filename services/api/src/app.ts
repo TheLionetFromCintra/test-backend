@@ -100,10 +100,10 @@ export const buildApp = async ({
   });
 
   if (startConsumers) {
-    await startSwipeProjection(app.log as never);
+    await startSwipeProjection(app.log);
   }
 
-  const cleanupTimer = startConsumers ? startTokenCleanup(app.log as never) : null;
+  const cleanupTimer = startConsumers ? startTokenCleanup(app.log) : null;
 
   await app.register(authRoutes);
   await app.register(profileRoutes);

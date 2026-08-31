@@ -1,9 +1,13 @@
-import { TOPIC_MATCH_CREATED } from '@tinder/shared';
-import { type MatchCreatedEvent, matchCreatedEventSchema, parseEvent } from '@tinder/shared';
-import { createDlqPublisher } from '@tinder/shared';
-import { createLogger } from '@tinder/shared';
-import { isPermanentDataError } from '@tinder/shared';
-import { onShutdown } from '@tinder/shared';
+import {
+  createDlqPublisher,
+  createLogger,
+  isPermanentDataError,
+  type MatchCreatedEvent,
+  matchCreatedEventSchema,
+  onShutdown,
+  parseEvent,
+  TOPIC_MATCH_CREATED,
+} from '@tinder/shared';
 
 import { env } from './config/env.js';
 import { closeDb } from './db.js';

@@ -9,8 +9,8 @@ import { deleteObject, putObject, signedUrl } from '../../storage.js';
 import {
   countPhotos,
   deletePhoto,
-  findPhotoById,
-  findPhotoByKey,
+  findOwnPhoto,
+  findPhoto,
   findPhotos,
   insertPhoto,
   type PhotoRow,
@@ -39,7 +39,7 @@ const toPhoto = (row: PhotoRow): Photo => ({
 });
 
 export const resolvePhotoLocation = async (id: string): Promise<string> => {
-  const row = await findPhotoByKey(id);
+  const row = await findPhoto(id);
 
   if (!row) {
     throw notFound('PHOTO_NOT_FOUND', 'Photo not found');
@@ -99,7 +99,7 @@ export const listPhotos = async (userId: string): Promise<Photo[]> =>
   (await findPhotos(userId)).map(toPhoto);
 
 export const removePhoto = async (userId: string, id: string): Promise<void> => {
-  const row = await findPhotoById(userId, id);
+  const row = await findOwnPhoto(userId, id);
 
   if (!row) {
     throw notFound('PHOTO_NOT_FOUND', 'Photo not found');

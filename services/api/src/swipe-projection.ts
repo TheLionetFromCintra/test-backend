@@ -5,7 +5,7 @@ import {
   swipeRecordedEventSchema,
   TOPIC_SWIPE_RECORDED,
 } from '@tinder/shared';
-import { type Logger } from 'pino';
+import { type FastifyBaseLogger } from 'fastify';
 
 import { kafka } from './kafka.js';
 import { invalidateDeck } from './modules/deck/deck.cache.js';
@@ -15,7 +15,7 @@ const consumer = kafka.consumer({ groupId: 'api-swipe-projection' });
 const dlq = createDlqPublisher(kafka);
 
 // Локальная копия свайпов: своей таблицы swipes у API нет.
-export const startSwipeProjection = async (log: Logger): Promise<void> => {
+export const startSwipeProjection = async (log: FastifyBaseLogger): Promise<void> => {
   await dlq.start();
   await consumer.connect();
   await consumer.subscribe({ topic: TOPIC_SWIPE_RECORDED, fromBeginning: true });
