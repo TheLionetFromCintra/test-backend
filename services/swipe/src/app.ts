@@ -52,8 +52,18 @@ export const buildApp = async (): Promise<FastifyInstance> => {
     });
   });
 
-  app.get('/health', async () => {
-    await query('SELECT 1');
+  // Без лимита: иначе поток запросов с того же адреса гасит и проверку живости.
+  app.get('/health', { config: { rateLimit: false } }, async (request, reply) => {
+    const postgresUp = await query('SELECT 1').then(
+      () => true,
+      () => false,
+    );
+
+    if (!postgresUp) {
+      request.log.error({ postgres: false }, 'health check failed');
+
+      return reply.status(503).send({ status: 'unavailable', postgres: false });
+    }
 
     return { status: 'ok', service: 'swipe', uptime: process.uptime() };
   });

@@ -75,8 +75,26 @@ export const buildApp = async ({
     });
   });
 
-  app.get('/health', async () => {
-    await Promise.all([query('SELECT 1'), redis.ping()]);
+  // Без лимита: иначе поток запросов с того же адреса гасит и проверку живости.
+  app.get('/health', { config: { rateLimit: false } }, async (request, reply) => {
+    const [postgresUp, redisUp] = await Promise.all([
+      query('SELECT 1').then(
+        () => true,
+        () => false,
+      ),
+      redis.ping().then(
+        () => true,
+        () => false,
+      ),
+    ]);
+
+    if (!postgresUp || !redisUp) {
+      request.log.error({ postgres: postgresUp, redis: redisUp }, 'health check failed');
+
+      return reply
+        .status(503)
+        .send({ status: 'unavailable', postgres: postgresUp, redis: redisUp });
+    }
 
     return { status: 'ok', uptime: process.uptime() };
   });
