@@ -1,16 +1,8 @@
+import { randomUUID } from 'node:crypto';
+
 import { closeDb, pool, query } from '../src/db.js';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-const createUser = async (label: string): Promise<string> => {
-  const result = await query<{ id: string }>(
-    `INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`,
-    [`race_${label}_${String(Date.now())}_${String(Math.random())}@race.local`],
-  );
-  const row = result.rows[0];
-  if (!row) throw new Error('user not created');
-  return row.id;
-};
 
 // Наивная схема: строка на лайк плюс отдельный SELECT — теряет совпадения.
 const naiveLike = async (from: string, to: string, delayMs: number): Promise<boolean> => {
@@ -60,13 +52,17 @@ const run = async (): Promise<void> => {
     from_user uuid NOT NULL, to_user uuid NOT NULL, PRIMARY KEY (from_user, to_user))`);
 
   const ROUNDS = 20;
+  const used: string[] = [];
   let naiveLost = 0;
   let pairLost = 0;
 
   console.info(`Гоняем ${String(ROUNDS)} пар, каждая лайкает друг друга одновременно.\n`);
 
   for (let i = 0; i < ROUNDS; i++) {
-    const [alice, bob] = [await createUser('a'), await createUser('b')];
+    // Таблицы users у свайп-сервиса нет: демо хватает любых непересекающихся id.
+    const [alice, bob] = [randomUUID(), randomUUID()];
+
+    used.push(alice, bob);
 
     const [naiveOne, naiveTwo] = await Promise.all([
       naiveLike(alice, bob, 40),
@@ -86,6 +82,9 @@ const run = async (): Promise<void> => {
   );
 
   await query('DROP TABLE swipes_naive');
+  await query('DELETE FROM swipes WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [
+    used,
+  ]);
 };
 
 try {
