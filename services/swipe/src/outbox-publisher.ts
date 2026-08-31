@@ -16,16 +16,23 @@ const IDLE_DELAY_MS = 500;
 const CLEANUP_BATCH_SIZE = 1000;
 // Столько строка считается взятой: не отправил и не отпустил — значит умер.
 const LEASE_SECONDS = 60;
+// После стольких непоправимых отказов строка паркуется и ждёт человека.
+const MAX_ATTEMPTS = 5;
 
 const log = createLogger('outbox-publisher');
 
 let running = true;
 let cleanupTimer: NodeJS.Timeout | null = null;
+let batchSize = BATCH_SIZE;
+
+// kafkajs сам помечает непоправимое: кривой топик, слишком большое сообщение.
+const isPermanent = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'retriable' in error && error.retriable === false;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const publishOnce = async (): Promise<number> => {
-  const rows = await claimBatch(BATCH_SIZE, LEASE_SECONDS);
+  const rows = await claimBatch(batchSize, LEASE_SECONDS, MAX_ATTEMPTS);
 
   if (rows.length === 0) {
     return 0;
@@ -43,11 +50,27 @@ const publishOnce = async (): Promise<number> => {
       })),
     );
   } catch (error) {
-    await releaseFailed(ids, error instanceof Error ? error.message : String(error));
+    const permanent = isPermanent(error);
+    const released = await releaseFailed(
+      ids,
+      error instanceof Error ? error.message : String(error),
+      permanent,
+    );
+    const parked = released.filter((row) => row.attempts >= MAX_ATTEMPTS).map((row) => row.id);
+
+    if (parked.length > 0) {
+      log.error({ ids: parked }, 'events parked after too many attempts');
+    }
+
+    // Дальше по одной: иначе отравленная строка утаскивает в отказ весь батч.
+    if (permanent) {
+      batchSize = 1;
+    }
 
     throw error;
   }
 
+  batchSize = BATCH_SIZE;
   await markPublished(ids);
   log.info({ count: rows.length }, 'events published');
 

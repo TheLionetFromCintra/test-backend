@@ -18,25 +18,25 @@ describe('outbox', () => {
   it('взятая строка не достаётся второму публикатору', async () => {
     await enqueue('a');
 
-    assert.equal((await claimBatch(10, 60)).length, 1);
-    assert.equal((await claimBatch(10, 60)).length, 0);
+    assert.equal((await claimBatch(10, 60, 5)).length, 1);
+    assert.equal((await claimBatch(10, 60, 5)).length, 0);
   });
 
   it('протухший захват возвращает строку в работу', async () => {
     await enqueue('a');
-    await claimBatch(10, 60);
+    await claimBatch(10, 60, 5);
 
-    assert.equal((await claimBatch(10, 0)).length, 1);
+    assert.equal((await claimBatch(10, 0, 5)).length, 1);
   });
 
   it('неудача снимает захват и увеличивает счётчик попыток', async () => {
     await enqueue('a');
 
-    const [row] = await claimBatch(10, 60);
+    const [row] = await claimBatch(10, 60, 5);
 
     assert.ok(row);
 
-    await releaseFailed([row.id], 'kafka недоступна');
+    await releaseFailed([row.id], 'кривой топик', true);
 
     const stored = (
       await query<{ attempts: number; last_error: string; claimed_at: Date | null }>(
@@ -47,20 +47,54 @@ describe('outbox', () => {
 
     assert.ok(stored);
     assert.equal(stored.attempts, 1);
-    assert.equal(stored.last_error, 'kafka недоступна');
+    assert.equal(stored.last_error, 'кривой топик');
     assert.equal(stored.claimed_at, null);
-    assert.equal((await claimBatch(10, 60)).length, 1);
+    assert.equal((await claimBatch(10, 60, 5)).length, 1);
+  });
+
+  it('временный сбой не приближает строку к парковке', async () => {
+    await enqueue('a');
+
+    const [row] = await claimBatch(10, 60, 5);
+
+    assert.ok(row);
+
+    await releaseFailed([row.id], 'kafka недоступна', false);
+
+    const stored = await query<{ attempts: number }>('SELECT attempts FROM outbox WHERE id = $1', [
+      row.id,
+    ]);
+
+    assert.equal(stored.rows[0]?.attempts, 0);
+  });
+
+  it('исчерпавшая попытки строка паркуется и не держит очередь', async () => {
+    await enqueue('плохая');
+    await enqueue('хорошая');
+
+    const [bad] = await claimBatch(10, 60, 1);
+
+    assert.ok(bad);
+
+    await releaseFailed([bad.id], 'кривой топик', true);
+
+    const next = await claimBatch(10, 0, 1);
+
+    assert.deepEqual(
+      next.map((row) => row.message_key),
+      ['хорошая'],
+    );
   });
 
   it('опубликованную строку никто не берёт заново', async () => {
     await enqueue('a');
 
-    const [row] = await claimBatch(10, 60);
+    const [row] = await claimBatch(10, 60, 5);
 
     assert.ok(row);
 
     await markPublished([row.id]);
 
-    assert.equal((await claimBatch(10, 0)).length, 0);
+    assert.equal((await claimBatch(10, 0, 5)).length, 0);
   });
 });

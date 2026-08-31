@@ -23,20 +23,25 @@ export const enqueueEvent = async (
 };
 
 // Помечаем взятыми и отпускаем транзакцию; протухший захват вернёт строку в работу.
-export const claimBatch = async (limit: number, leaseSeconds: number): Promise<OutboxRow[]> => {
+export const claimBatch = async (
+  limit: number,
+  leaseSeconds: number,
+  maxAttempts: number,
+): Promise<OutboxRow[]> => {
   const result = await query<OutboxRow>(
     `UPDATE outbox SET claimed_at = now()
      WHERE id IN (
        SELECT id
        FROM outbox
        WHERE published_at IS NULL
+         AND attempts < $3
          AND (claimed_at IS NULL OR claimed_at < now() - make_interval(secs => $2))
        ORDER BY id
        LIMIT $1
        FOR UPDATE SKIP LOCKED
      )
      RETURNING id, topic, message_key, payload`,
-    [limit, leaseSeconds],
+    [limit, leaseSeconds, maxAttempts],
   );
 
   return result.rows;
@@ -46,13 +51,23 @@ export const markPublished = async (ids: string[]): Promise<void> => {
   await query(`UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])`, [ids]);
 };
 
-export const releaseFailed = async (ids: string[], error: string): Promise<void> => {
-  await query(
+// Временный сбой не приближает строку к парковке: Kafka вернётся и всё уедет.
+export const releaseFailed = async (
+  ids: string[],
+  error: string,
+  permanent: boolean,
+): Promise<{ id: string; attempts: number }[]> => {
+  const result = await query<{ id: string; attempts: number }>(
     `UPDATE outbox
-     SET attempts = attempts + 1, last_error = $2, claimed_at = NULL
-     WHERE id = ANY($1::bigint[])`,
-    [ids, error.slice(0, 500)],
+     SET attempts = attempts + CASE WHEN $3 THEN 1 ELSE 0 END,
+         last_error = $2,
+         claimed_at = NULL
+     WHERE id = ANY($1::bigint[])
+     RETURNING id, attempts`,
+    [ids, error.slice(0, 500), permanent],
   );
+
+  return result.rows;
 };
 
 // Удаляем пачками: один DELETE на миллион строк держит долгую блокировку и раздувает WAL.
