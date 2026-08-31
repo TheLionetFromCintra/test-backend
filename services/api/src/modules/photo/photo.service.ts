@@ -105,8 +105,7 @@ export const removePhoto = async (userId: string, id: string): Promise<void> => 
     throw notFound('PHOTO_NOT_FOUND', 'Photo not found');
   }
 
-  // Объект удаляем внутри транзакции: если хранилище недоступно, строка останется
-  // на месте и удаление можно повторить, а не пропадёт вместе с недоступным файлом.
+  // Объект удаляем внутри транзакции: сбой хранилища оставит строку на месте.
   await withTransaction(async (client) => {
     await deletePhoto(client, userId, id);
     await deleteObject(row.storage_key);

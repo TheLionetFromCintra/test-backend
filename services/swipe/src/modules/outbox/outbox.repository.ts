@@ -22,9 +22,7 @@ export const enqueueEvent = async (
   ]);
 };
 
-// Помечаем строки взятыми и сразу отпускаем транзакцию: отправка в Kafka идёт
-// уже без неё. Протухший захват возвращает строки в работу — публикатор мог
-// умереть между «взял» и «отправил».
+// Помечаем взятыми и отпускаем транзакцию; протухший захват вернёт строку в работу.
 export const claimBatch = async (limit: number, leaseSeconds: number): Promise<OutboxRow[]> => {
   const result = await query<OutboxRow>(
     `UPDATE outbox SET claimed_at = now()

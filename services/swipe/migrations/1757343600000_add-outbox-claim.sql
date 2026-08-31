@@ -1,7 +1,6 @@
 -- Up Migration
 
--- Отправка в Kafka вынесена из транзакции: строки сначала помечаются взятыми,
--- а протухший claimed_at возвращает их в работу, если публикатор умер на полпути.
+-- Взятые строки помечаются, а протухший claimed_at возвращает их в работу.
 ALTER TABLE outbox ADD COLUMN claimed_at timestamptz;
 
 -- Down Migration

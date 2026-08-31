@@ -21,9 +21,7 @@ export const countPhotos = async (userId: string): Promise<number> => {
   return Number(result.rows[0]?.count ?? 0);
 };
 
-// Свободная позиция ищется и занимается одним запросом под блокировкой строки
-// пользователя: тремя отдельными запросами параллельные загрузки берут одну и ту
-// же позицию и падают на UNIQUE (user_id, position). Null — свободных не осталось.
+// Позиция ищется и занимается одним запросом под блокировкой; null — свободных нет.
 export const insertPhoto = async (
   userId: string,
   storageKey: string,

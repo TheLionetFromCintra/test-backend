@@ -34,8 +34,7 @@ const publishOnce = async (): Promise<number> => {
   const ids = rows.map((row) => row.id);
 
   try {
-    // Отправка вне транзакции: недоступная Kafka держала бы её открытой всё время
-    // ретраев — с блокировками строк, занятым соединением и остановленным vacuum.
+    // Вне транзакции: иначе недоступная Kafka держит её открытой всё время ретраев.
     await publishBatch(
       rows.map((row) => ({
         topic: row.topic,
